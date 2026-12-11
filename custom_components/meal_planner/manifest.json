@@ -15,10 +15,10 @@
     "frontend",
     "panel_custom"
   ],
-  "documentation": "https://github.com/Aarbbin/ha-meal-planner",
+  "documentation": "https://github.com/Aarbbin/Ha-Meal-Planner",
   "integration_type": "service",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/Aarbbin/ha-meal-planner/issues",
+  "issue_tracker": "https://github.com/Aarbbin/Ha-Meal-Planner/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.2.0"
