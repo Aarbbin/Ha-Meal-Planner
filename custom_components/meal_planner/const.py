@@ -33,4 +33,5 @@ RECIPE_FIELDS = (
     "source_url",
     "ingredients",
     "steps",
+    "favourite",
 )

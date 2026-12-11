@@ -50,14 +50,17 @@ Open **Meals** in the sidebar.
   It reads the page's schema.org recipe data (name, photo, times, ingredients, steps). Importing the same link again refreshes that recipe.
 - **Photo of a recipe card**: pick the front and back photos. They're uploaded to *Media → My media* and read by your AI.
   This needs an AI Task entity that can see images (OpenAI, Google Gemini, Anthropic, or Ollama with a vision model).
-  Check the result: the AI can misread a card.
+  The dish photo is cut out of the front of the card and used as the recipe's picture
+  (photos live in `config/meal_planner_images`). Check the result: the AI can misread a card.
+- **Change photo** on any recipe uploads your own picture. **☆** marks a recipe as a favourite;
+  favourites come first in the Meals page and on the card's tick list.
 
 ## Entities
 
 | Entity | State | Attributes |
 |---|---|---|
 | `sensor.meal_plan` | meals chosen this week | `status` (`planning`/`planned`), `week_start`, `next_reset`, `confirmed_at`, `updated`, `meals`: full recipes, each with `cooked` |
-| `sensor.meal_planner_recipes` | number of recipes | `recipes`: `[{id, name, image, description, tags, total_time, meal_type}]`, `last_week`: recipe ids |
+| `sensor.meal_planner_recipes` | number of recipes | `recipes`: `[{id, name, image, description, tags, total_time, meal_type, favourite}]`, `last_week`: recipe ids |
 
 The large attributes are kept out of the recorder database.
 
@@ -81,6 +84,8 @@ A recipe:
 | `meal_planner.add_week_meal` / `remove_week_meal` | Add or remove one meal this week. |
 | `meal_planner.set_cooked` | Tick a meal as cooked (or untick). |
 | `meal_planner.start_new_week` | Reset now. |
+| `meal_planner.set_favourite` | Mark a recipe as a favourite (or not). |
+| `meal_planner.set_recipe_image` | Use a photo from *My media* as a recipe's picture. |
 | `meal_planner.import_from_url` | Import from a recipe link. |
 | `meal_planner.import_from_photo` | Import from photos of a recipe card (`images` are media-source ids from *My media*). |
 

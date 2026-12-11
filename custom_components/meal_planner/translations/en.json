@@ -104,6 +104,10 @@
         "add_to_week": {
           "name": "Add to this week",
           "description": "Also add the recipe to this week's meals."
+        },
+        "favourite": {
+          "name": "Favourite",
+          "description": "Mark the recipe as a favourite."
         }
       }
     },
@@ -154,6 +158,10 @@
         "meal_type": {
           "name": "Meal",
           "description": "Breakfast, lunch or dinner. Defaults to dinner."
+        },
+        "favourite": {
+          "name": "Favourite",
+          "description": "Mark the recipe as a favourite."
         }
       }
     },
@@ -248,6 +256,34 @@
         "add_to_week": {
           "name": "Add to this week",
           "description": "Also add the recipe to this week's meals."
+        }
+      }
+    },
+    "set_favourite": {
+      "name": "Set favourite",
+      "description": "Mark a recipe as a favourite, or unmark it.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "The recipe's id."
+        },
+        "favourite": {
+          "name": "Favourite",
+          "description": "Mark the recipe as a favourite."
+        }
+      }
+    },
+    "set_recipe_image": {
+      "name": "Set recipe photo",
+      "description": "Use a photo from your media as the recipe's picture.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "The recipe's id."
+        },
+        "image": {
+          "name": "Photo",
+          "description": "A photo in Media > My media."
         }
       }
     }

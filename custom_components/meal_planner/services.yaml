@@ -24,6 +24,8 @@ add_recipe:
     image:
       example: "/local/recipes/tuscan-chicken.jpg"
       selector: {text: {}}
+    favourite: &favourite
+      selector: {boolean: {}}
     meal_type: &meal_type
       selector:
         select:
@@ -55,6 +57,7 @@ update_recipe:
     image:
       selector: {text: {}}
     meal_type: *meal_type
+    favourite: *favourite
 delete_recipe:
   fields:
     recipe_id: *recipe_id
@@ -97,3 +100,17 @@ import_from_photo:
     ai_task_entity:
       selector: {entity: {domain: ai_task}}
     add_to_week: *add_to_week
+set_favourite:
+  fields:
+    recipe_id: *recipe_id
+    favourite:
+      default: true
+      selector: {boolean: {}}
+set_recipe_image:
+  fields:
+    recipe_id: *recipe_id
+    image:
+      required: true
+      selector:
+        media:
+          accept: ["image/*"]

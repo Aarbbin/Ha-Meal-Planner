@@ -45,6 +45,20 @@ async def main():
         ok(code==200, f"import_from_photo {code} {res if code!=200 else ''}")
         hoisin = res["service_response"]["recipe"]
         ok(hoisin["name"]=="Sticky Hoisin Pork Noodles" and "card-front.jpg" in hoisin["description"], "photo recipe parsed, attachment reached AI")
+        ok((hoisin["image"] or "").startswith("/meal_planner_images/"), f"photo import saved a recipe photo: {hoisin['image']}")
+        r = await s.get(B+hoisin["image"]); img = await r.read()
+        from PIL import Image; import io
+        im = Image.open(io.BytesIO(img))
+        ok(r.status==200 and im.size==(500,420) and im.getpixel((250,200))[0]>150, f"photo cropped to the dish: {im.size}")
+        ok("photo_box" not in hoisin, "photo_box not stored")
+        code, res = await svc("set_favourite", {"recipe_id": hoisin["id"]})
+        ok(code==200 and res["service_response"]["recipe"]["favourite"] is True, "set_favourite")
+        await asyncio.sleep(1.2)
+        rs = await state("sensor.meal_planner_recipes")
+        ok({r["name"]: r["favourite"] for r in rs["attributes"]["recipes"]}=={"Creamy Tuscan Chicken & Spinach": False, "Sticky Hoisin Pork Noodles": True, "Veggie Chilli": False}, "favourite in summaries")
+        code, res = await svc("set_recipe_image", {"recipe_id": chilli["id"], "image": {"media_content_id":"media-source://media_source/local/card-front.jpg","media_content_type":"image/jpeg"}})
+        ok(code==200 and res["service_response"]["recipe"]["image"].startswith("/meal_planner_images/"+chilli["id"]), "set_recipe_image")
+        hoisin_image = hoisin["image"]
         await asyncio.sleep(1.5)
         st = await state("sensor.meal_plan")
         ok(st["state"]=="1" and st["attributes"]["status"]=="planning", "add_to_week adds without confirming")
@@ -111,6 +125,7 @@ async def main():
         await svc("delete_recipe", {"recipe_id":hoisin["id"]}, resp=False); await asyncio.sleep(1)
         rs = await state("sensor.meal_planner_recipes")
         ok(rs["state"]=="2" and rs["attributes"]["last_week"]==[chilli["id"]], "delete removes from library and last_week")
+        r = await s.get(B+hoisin_image); ok(r.status==404, "deleting a recipe deletes its photo")
         await svc("set_week_meals", {"recipe_ids":[chilli["id"]]}, resp=False)
 
         # Frontend files

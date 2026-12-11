@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta
+import logging
 from typing import Any
 
 import voluptuous as vol
@@ -17,7 +18,7 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
@@ -36,9 +37,12 @@ from .const import (
     STATUS_PLANNING,
     WEEKDAYS,
 )
+from .images import async_media_path, async_register_images, remove_recipe_images, save_recipe_image
 from .importers import async_import_photo, async_import_url
 from .panel import async_register_panel
 from .store import MealPlannerStore, last_reset_before
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -70,6 +74,7 @@ _RECIPE_FIELDS = {
     vol.Optional("source_url"): vol.Any(None, cv.string),
     vol.Optional("ingredients"): vol.Any(cv.string, [_INGREDIENT]),
     vol.Optional("steps"): vol.Any(cv.string, [_STEP]),
+    vol.Optional("favourite"): cv.boolean,
 }
 ADD_RECIPE_SCHEMA = vol.Schema(
     {vol.Required("name"): cv.string, **_RECIPE_FIELDS, vol.Optional("add_to_week", default=False): cv.boolean}
@@ -83,12 +88,21 @@ SET_COOKED_SCHEMA = vol.Schema(
     {vol.Required("recipe_id"): cv.string, vol.Optional("cooked", default=True): cv.boolean}
 )
 EMPTY_SCHEMA = vol.Schema({})
+SET_FAVOURITE_SCHEMA = vol.Schema(
+    {vol.Required("recipe_id"): cv.string, vol.Optional("favourite", default=True): cv.boolean}
+)
 IMPORT_URL_SCHEMA = vol.Schema(
     {vol.Required("url"): cv.url, vol.Optional("add_to_week", default=False): cv.boolean}
 )
 _MEDIA = vol.Schema(
     {vol.Required("media_content_id"): cv.string, vol.Optional("media_content_type"): cv.string},
     extra=vol.ALLOW_EXTRA,
+)
+SET_IMAGE_SCHEMA = vol.Schema(
+    {
+        vol.Required("recipe_id"): cv.string,
+        vol.Required("image"): _MEDIA,
+    }
 )
 IMPORT_PHOTO_SCHEMA = vol.Schema(
     {
@@ -156,6 +170,22 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             _store(hass).delete_recipe(call.data["recipe_id"])
         except KeyError as err:
             raise _missing(err) from err
+        await hass.async_add_executor_job(remove_recipe_images, hass, call.data["recipe_id"])
+
+    async def set_favourite(call: ServiceCall) -> ServiceResponse:
+        try:
+            return {"recipe": _store(hass).update_recipe(call.data["recipe_id"], {"favourite": call.data["favourite"]})}
+        except KeyError as err:
+            raise _missing(err) from err
+
+    async def set_recipe_image(call: ServiceCall) -> ServiceResponse:
+        store = _store(hass)
+        recipe_id = call.data["recipe_id"]
+        if recipe_id not in store.recipes:
+            raise ServiceValidationError(f"No recipe with id {recipe_id}")
+        path = await async_media_path(hass, call.data["image"]["media_content_id"])
+        url = await hass.async_add_executor_job(save_recipe_image, hass, path, recipe_id)
+        return {"recipe": store.update_recipe(recipe_id, {"image": url})}
 
     async def set_week_meals(call: ServiceCall) -> None:
         try:
@@ -197,8 +227,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         store = _store(hass)
         entry = hass.config_entries.async_entries(DOMAIN)[0]
         entity = call.data.get("ai_task_entity") or entry.options.get(CONF_AI_TASK_ENTITY) or None
+        first_photo = await async_media_path(hass, call.data["images"][0]["media_content_id"])
         parsed = await async_import_photo(hass, call.data["images"], entity, call.data.get("servings"))
+        box = parsed.pop("photo_box", None)
         recipe = store.add_recipe(parsed)
+        # Use the dish photo from the front of the card (the whole first photo if the AI gave no box).
+        try:
+            url = await hass.async_add_executor_job(save_recipe_image, hass, first_photo, recipe["id"], box)
+            recipe = store.update_recipe(recipe["id"], {"image": url})
+        except HomeAssistantError as err:
+            _LOGGER.warning("Saved the recipe but not its photo: %s", err)
         _maybe_add(store, recipe, call.data["add_to_week"])
         return {"recipe": recipe}
 
@@ -211,6 +249,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("remove_week_meal", remove_week_meal, RECIPE_ID_SCHEMA, SupportsResponse.NONE),
         ("set_cooked", set_cooked, SET_COOKED_SCHEMA, SupportsResponse.NONE),
         ("start_new_week", start_new_week, EMPTY_SCHEMA, SupportsResponse.NONE),
+        ("set_favourite", set_favourite, SET_FAVOURITE_SCHEMA, SupportsResponse.OPTIONAL),
+        ("set_recipe_image", set_recipe_image, SET_IMAGE_SCHEMA, SupportsResponse.OPTIONAL),
         ("import_from_url", import_from_url, IMPORT_URL_SCHEMA, SupportsResponse.OPTIONAL),
         ("import_from_photo", import_from_photo, IMPORT_PHOTO_SCHEMA, SupportsResponse.OPTIONAL),
     ]
@@ -220,6 +260,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_week)
     websocket_api.async_register_command(hass, ws_recipes)
     websocket_api.async_register_command(hass, ws_recipe)
+    await async_register_images(hass)
     await async_register_panel(hass)
     return True
 

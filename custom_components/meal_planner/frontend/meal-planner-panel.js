@@ -207,19 +207,40 @@ class MealPlannerPanel extends HTMLElement {
     });
   }
 
+  async _upload(file) {
+    const body = new FormData();
+    body.append("media_content_id", "media-source://media_source/local/.");
+    body.append("file", file);
+    const resp = await this._hass.fetchWithAuth("/api/media_source/local_source/upload", { method: "POST", body });
+    if (!resp.ok) throw new Error(`Could not upload ${file.name} (${resp.status}). Is a local media folder set up?`);
+    const { media_content_id } = await resp.json();
+    return { media_content_id, media_content_type: file.type || "image/jpeg" };
+  }
+
+  _setPhoto(files) {
+    if (!files?.length) return;
+    const id = this._current.id;
+    this._run("Saving photo…", async () => {
+      const image = await this._upload(files[0]);
+      const res = await this._service("set_recipe_image", { recipe_id: id, image }, true);
+      await this._load();
+      this._current = res.recipe;
+    });
+  }
+
+  _toggleFavourite(id) {
+    const r = this._recipes.find((x) => x.id === id);
+    return this._run("", async () => {
+      await this._service("set_favourite", { recipe_id: id, favourite: !r?.favourite });
+      await this._load();
+    });
+  }
+
   _importPhoto(files) {
     if (!files?.length) return;
     this._run("Reading the recipe card… (this can take a minute)", async () => {
       const images = [];
-      for (const file of files) {
-        const body = new FormData();
-        body.append("media_content_id", "media-source://media_source/local/.");
-        body.append("file", file);
-        const resp = await this._hass.fetchWithAuth("/api/media_source/local_source/upload", { method: "POST", body });
-        if (!resp.ok) throw new Error(`Could not upload ${file.name} (${resp.status}). Is a local media folder set up?`);
-        const { media_content_id } = await resp.json();
-        images.push({ media_content_id, media_content_type: file.type || "image/jpeg" });
-      }
+      for (const file of files) images.push(await this._upload(file));
       const servings = Number(this.shadowRoot.querySelector("#photo-servings").value) || undefined;
       const res = await this._service("import_from_photo", { images, ...(servings ? { servings } : {}) }, true);
       await this._load();
@@ -269,9 +290,9 @@ class MealPlannerPanel extends HTMLElement {
   _listHtml() {
     if (!this._loaded && !this._error) return `<div class="muted pad">Loading…</div>`;
     const q = this._search.toLowerCase();
-    const list = this._recipes.filter(
-      (r) => !q || r.name.toLowerCase().includes(q) || (r.tags || []).some((t) => t.toLowerCase().includes(q))
-    );
+    const list = this._recipes
+      .filter((r) => !q || r.name.toLowerCase().includes(q) || (r.tags || []).some((t) => t.toLowerCase().includes(q)))
+      .sort((a, b) => (b.favourite ? 1 : 0) - (a.favourite ? 1 : 0));
     return `${this._weekHtml()}
       <div class="card">
         <div class="row"><h2>Add a recipe</h2></div>
@@ -302,6 +323,7 @@ class MealPlannerPanel extends HTMLElement {
                 <div class="name">${esc(r.name)}</div>
                 <div class="muted small">${[r.total_time ? `${r.total_time} min` : "", ...(r.tags || []).slice(0, 3)].filter(Boolean).map(esc).join(" · ")}</div>
               </div>
+              <button class="star ${r.favourite ? "on-fav" : ""}" data-fav="${r.id}" title="Favourite">${r.favourite ? "★" : "☆"}</button>
               <button class="${this._inWeek(r.id) ? "on" : ""}" data-week="${r.id}" title="Add to or remove from this week">${this._inWeek(r.id) ? "✓ This week" : "+ This week"}</button>
             </div>`
           )
@@ -319,7 +341,9 @@ class MealPlannerPanel extends HTMLElement {
     ].filter(Boolean);
     return `<div class="card">
       <div class="row"><button data-act="back">← Recipes</button>
-        <span><button data-act="edit">Edit</button> <button class="danger" data-act="delete">Delete</button></span></div>
+        <span><button class="${r.favourite ? "fav on-fav" : "fav"}" data-fav="${r.id}" title="Favourite">${r.favourite ? "★ Favourite" : "☆ Favourite"}</button>
+          <label class="file">Change photo<input id="set-photo" type="file" accept="image/*"></label>
+          <button data-act="edit">Edit</button> <button class="danger" data-act="delete">Delete</button></span></div>
       ${r.image ? `<img class="hero" src="${esc(r.image)}" alt="">` : ""}
       <h1>${esc(r.name)}</h1>
       ${r.description ? `<p>${esc(r.description)}</p>` : ""}
@@ -368,6 +392,13 @@ class MealPlannerPanel extends HTMLElement {
         this._toggleWeek(el.dataset.week);
       })
     );
+    c.querySelectorAll("[data-fav]").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._toggleFavourite(el.dataset.fav);
+      })
+    );
+    c.querySelector("#set-photo")?.addEventListener("change", (e) => this._setPhoto([...e.target.files]));
     const act = (name, fn) => c.querySelector(`[data-act="${name}"]`)?.addEventListener("click", fn);
     act("new", () => this._edit(null));
     act("url", () => this._importUrl());
@@ -412,6 +443,8 @@ const STYLE = `
   button { align-self: flex-start; }
   .row button, .inline button, .recipe button { align-self: auto; }
   button.on { background: var(--success-color, #43a047); color: white; border-color: transparent; }
+  button.star { border: none; font-size: 22px; padding: 4px 8px; color: var(--secondary-text-color); }
+  .on-fav { color: #ff9800 !important; }
   button.danger { color: var(--error-color, #db4437); }
   .file input { display: none; }
   input, textarea, select { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color);

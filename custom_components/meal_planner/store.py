@@ -130,6 +130,7 @@ def normalize_recipe(data: dict[str, Any], existing: dict[str, Any] | None = Non
     if isinstance(tags, str):
         tags = [t for t in (s.strip() for s in tags.split(",")) if t]
     recipe["tags"] = [str(t) for t in tags]
+    recipe["favourite"] = bool(recipe.get("favourite", False))
     recipe["source"] = recipe.get("source") or "manual"
     recipe["source_url"] = recipe.get("source_url") or None
     recipe["ingredients"] = [
@@ -307,6 +308,7 @@ class MealPlannerStore:
                     "tags": r.get("tags", []),
                     "total_time": r.get("total_time"),
                     "meal_type": r.get("meal_type"),
+                    "favourite": bool(r.get("favourite")),
                 }
                 for r in self.recipes.values()
             ),

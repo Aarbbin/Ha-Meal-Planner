@@ -1,5 +1,5 @@
 /*
- * Meal Plan Card for Home Assistant  (v0.3.0)
+ * Meal Plan Card for Home Assistant  (v0.4.0)
  *
  * Shows this week's chosen meals as a list. Tap a meal for its ingredients and method.
  * After the weekly reset (Sunday 17:00 by default, run by the meal_planner integration)
@@ -18,10 +18,11 @@
  * Calls:
  *   meal_planner.set_week_meals { recipe_ids }       (Done button)
  *   meal_planner.set_cooked     { recipe_id, cooked } (tick a meal as cooked, if the service exists)
+ *   meal_planner.set_favourite  { recipe_id, favourite } (star in the tick list, if the service exists)
  *   websocket meal_planner/recipe { recipe_id }      (view a recipe from the tick list)
  */
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.4.0";
 
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,6 +64,8 @@ class MealPlanCard extends HTMLElement {
     this._editing = false; // tick list opened by "Change meals"
     this._picked = null; // Set of recipe ids ticked in the list
     this._filter = "";
+    this._favOnly = false; // tick list: show favourites only
+    this._favOverride = new Map(); // id -> bool, shown until the entity catches up
     this._saving = false;
     this._error = "";
     this._lastSig = null;
@@ -165,7 +168,28 @@ class MealPlanCard extends HTMLElement {
   _library() {
     const st = this._hass?.states[this._config.recipes_entity];
     const list = Array.isArray(st?.attributes?.recipes) ? st.attributes.recipes : [];
-    return [...list].sort((x, y) => String(x.name).localeCompare(String(y.name)));
+    // Favourites first, then by name. The order is kept while the list is open so
+    // starring a recipe doesn't make the tiles jump under your finger.
+    const items = list.map((r) => ({ ...r, favourite: this._isFav(r) }));
+    const key = items.map((r) => r.id).sort().join("|");
+    if (!this._order || this._orderKey !== key) {
+      this._orderKey = key;
+      this._order = items
+        .slice()
+        .sort((x, y) => (y.favourite - x.favourite) || String(x.name).localeCompare(String(y.name)))
+        .map((r) => String(r.id));
+    }
+    const pos = new Map(this._order.map((id, i) => [id, i]));
+    return items.sort((x, y) => pos.get(String(x.id)) - pos.get(String(y.id)));
+  }
+
+  _isFav(r) {
+    const id = String(r.id);
+    if (this._favOverride.has(id)) {
+      if (!!r.favourite === this._favOverride.get(id)) this._favOverride.delete(id);
+      else return this._favOverride.get(id);
+    }
+    return !!r.favourite;
   }
 
   _lastWeek() {
@@ -202,6 +226,8 @@ class MealPlanCard extends HTMLElement {
       this._editing = false;
       this._picked = null;
       this._filter = "";
+      this._favOnly = false;
+      this._order = null;
     } catch (e) {
       this._error = `Couldn't save: ${e?.message || e}`;
     }
@@ -305,6 +331,11 @@ class MealPlanCard extends HTMLElement {
         </button>
         ${corner}
         ${mode === "pick" ? `<button class="view" data-view="${esc(m.id)}" title="View recipe"><ha-icon icon="mdi:book-open-variant"></ha-icon></button>` : ""}
+        ${
+          mode === "pick" && this._hasService("set_favourite")
+            ? `<button class="star ${m.favourite ? "on" : ""}" data-fav="${esc(m.id)}" title="${m.favourite ? "Remove from favourites" : "Add to favourites"}"><ha-icon icon="${m.favourite ? "mdi:star" : "mdi:star-outline"}"></ha-icon></button>`
+            : ""
+        }
       </div>`;
   }
 
@@ -332,17 +363,41 @@ class MealPlanCard extends HTMLElement {
       return `<div class="msg">No saved recipes yet. Add some in the Meals panel first.</div>
         ${this._editing ? `<div class="actions"><button class="btn flat" data-act="cancel">Cancel</button></div>` : ""}`;
     }
-    const f = this._filter.trim().toLowerCase();
-    const shown = f ? lib.filter((r) => `${r.name} ${(r.tags || []).join(" ")}`.toLowerCase().includes(f)) : lib;
+    const words = this._filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const favCount = lib.filter((r) => r.favourite).length;
+    const shown = lib.filter((r) => {
+      if (this._favOnly && !r.favourite) return false;
+      if (!words.length) return true;
+      const hay = `${r.name} ${(r.tags || []).join(" ")} ${r.description || ""} ${r.meal_type || ""}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
     const n = this._picked.size;
+    const canFav = this._hasService("set_favourite");
     return `
-      ${lib.length > 8 ? `<input class="search" type="search" placeholder="Search recipes" value="${esc(this._filter)}">` : ""}
+      <div class="toolbar">
+        <div class="search-wrap">
+          <ha-icon icon="mdi:magnify"></ha-icon>
+          <input class="search" type="search" placeholder="Search recipes" value="${esc(this._filter)}">
+        </div>
+        ${
+          canFav || favCount
+            ? `<div class="chips">
+                <button class="fchip ${this._favOnly ? "" : "on"}" data-act="all">All <span>${lib.length}</span></button>
+                <button class="fchip ${this._favOnly ? "on" : ""}" data-act="favs"><ha-icon icon="mdi:star"></ha-icon>Favourites <span>${favCount}</span></button>
+              </div>`
+            : ""
+        }
+      </div>
       <div class="grid ${this._config.compact ? "compact" : ""}">
         ${shown
           .map((r) => this._tile(r, { mode: "pick", picked: this._picked.has(String(r.id)), lastWeek: last.has(String(r.id)) }))
           .join("")}
       </div>
-      ${shown.length ? "" : `<div class="msg">No recipes match.</div>`}
+      ${
+        shown.length
+          ? ""
+          : `<div class="msg">${this._favOnly && !favCount ? "No favourites yet. Tap the star on a recipe to add it." : "No recipes match."}</div>`
+      }
       <div class="actions sticky">
         <span class="count">${n} ${n === 1 ? "meal" : "meals"} ticked</span>
         ${this._editing ? `<button class="btn flat" data-act="cancel">Cancel</button>` : ""}
@@ -440,6 +495,21 @@ class MealPlanCard extends HTMLElement {
       if (r) this._showRecipe(r);
     });
     on("[data-view]", (el) => this._openFromLibrary(el.dataset.view));
+    on("[data-fav]", async (el) => {
+      const id = el.dataset.fav;
+      const r = this._library().find((x) => String(x.id) === id);
+      if (!r) return;
+      const next = !r.favourite;
+      this._favOverride.set(id, next);
+      this._render();
+      try {
+        await this._hass.callService("meal_planner", "set_favourite", { recipe_id: r.id, favourite: next });
+      } catch (e) {
+        this._favOverride.delete(id);
+        this._error = `Couldn't update favourite: ${e?.message || e}`;
+        this._render();
+      }
+    });
     on("[data-pick]", (el) => {
       const id = el.dataset.pick;
       this._picked.has(id) ? this._picked.delete(id) : this._picked.add(id);
@@ -469,14 +539,19 @@ class MealPlanCard extends HTMLElement {
         this._render();
       } else if (act === "edit") {
         this._editing = true;
+        this._order = null;
         this._picked = null;
         this._error = "";
         this._render();
       } else if (act === "cancel") {
         this._editing = false;
+        this._order = null;
         this._picked = null;
         this._filter = "";
         this._error = "";
+        this._render();
+      } else if (act === "all" || act === "favs") {
+        this._favOnly = act === "favs";
         this._render();
       } else if (act === "done") {
         this._done();
@@ -585,6 +660,22 @@ const STYLES = `
   .grid.compact .tile-text { padding: 10px 44px 10px 12px; gap: 4px; }
   .grid.compact .pill, .grid.compact .view, .grid.compact .cooked-pill { display: none; }
   .grid.compact .name { font-size: .95rem; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .search-wrap { position: relative; flex: 1 1 220px; }
+  .search-wrap ha-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--secondary-text-color); pointer-events: none; }
+  .search-wrap .search { margin: 0; padding-left: 38px; border-radius: 20px; }
+  .chips { display: flex; gap: 6px; }
+  .fchip { display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 18px; cursor: pointer; font-size: .85rem;
+           border: 1px solid var(--divider-color, #ccc); background: none; color: var(--primary-text-color); }
+  .fchip ha-icon { --mdc-icon-size: 16px; color: var(--meal-accent); }
+  .fchip span { opacity: .6; font-size: .8rem; }
+  .fchip.on { background: var(--meal-accent); border-color: var(--meal-accent); color: #fff; }
+  .fchip.on ha-icon { color: #fff; }
+  .star { position: absolute; bottom: 10px; right: 48px; z-index: 2; width: 32px; height: 32px; border-radius: 50%; padding: 0; cursor: pointer;
+          display: flex; align-items: center; justify-content: center; border: none; background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(4px); }
+  .star ha-icon { --mdc-icon-size: 18px; }
+  .star.on { color: #ffc83d; }
+  .grid.compact .star { bottom: auto; top: 10px; right: 46px; width: 28px; height: 28px; }
   .search { width: 100%; box-sizing: border-box; padding: 10px 12px; margin-bottom: 8px; border-radius: 8px; font: inherit;
             border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
   .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }

@@ -187,7 +187,10 @@ Extract the recipe and reply with ONLY a JSON object, no other text, in this exa
 {"name": str, "description": str, "prep_time": int|null, "total_time": int|null, \
 "servings": int|null, "tags": [str], \
 "ingredients": [{"name": str, "quantity": number|null, "unit": str|null, "note": str|null}], \
-"steps": [str]}
+"steps": [str], "photo_box": [left, top, right, bottom] | null}
+"photo_box" is where the photo of the finished dish is in the FIRST image, as fractions from 0 to 1 \
+of that image's width and height (left, top, right, bottom). Fit it tightly around the food photo only, \
+leaving out the title, text and card edges. Use null if the first image has no dish photo.
 Times are in minutes. Use the quantities for %s servings if the card lists several serving sizes. \
 Keep each numbered step as one string, in order, without the number. \
 Do not invent anything that is not on the card; use null or [] when it is missing."""
@@ -238,4 +241,4 @@ async def async_import_photo(
         raise HomeAssistantError("The AI could not find a recipe in that photo.")
     recipe["source"] = "hellofresh"
     recipe.pop("image", None)
-    return recipe
+    return recipe  # includes "photo_box", used by the caller to crop the recipe photo
