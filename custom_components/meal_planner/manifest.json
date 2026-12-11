@@ -13,7 +13,8 @@
     "http",
     "websocket_api",
     "frontend",
-    "panel_custom"
+    "panel_custom",
+    "lovelace"
   ],
   "documentation": "https://github.com/Aarbbin/Ha-Meal-Planner",
   "integration_type": "service",
@@ -21,5 +22,5 @@
   "issue_tracker": "https://github.com/Aarbbin/Ha-Meal-Planner/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.2.0"
+  "version": "0.2.1"
 }

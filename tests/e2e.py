@@ -118,10 +118,10 @@ async def main():
             r = await s.get(f"{B}/meal_planner_static/{f}"); ok(r.status==200, f"{f} served")
         for step, body in [("core_config", {}), ("analytics", {}), ("integration", {"client_id": B+"/", "redirect_uri": B+"/"})]:
             await s.post(f"{B}/api/onboarding/{step}", json=body)
-        html = await (await s.get(B+"/", allow_redirects=False)).text()
-        ok("/meal_planner_static/meal-plan-card.js" in html, "card auto-loaded on every dashboard")
         async with s.ws_connect(B+"/api/websocket") as ws:
             await ws.receive_json(); await ws.send_json({"type":"auth","access_token":TOK}); await ws.receive_json()
+            await ws.send_json({"id":1,"type":"lovelace/resources"}); m = await ws.receive_json()
+            ok(any(r["url"].startswith("/meal_planner_static/meal-plan-card.js") and r["type"]=="module" for r in m["result"]), "card added as a dashboard resource")
             await ws.send_json({"id":2,"type":"get_panels"}); m = await ws.receive_json()
             p = m["result"].get("meal-planner")
             ok(p and p["title"]=="Meals" and p["config"]["_panel_custom"]["name"]=="meal-planner-panel", "Meals sidebar panel registered")

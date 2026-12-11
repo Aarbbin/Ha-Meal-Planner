@@ -109,8 +109,9 @@ class MealPlanCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config || !config.entity) throw new Error("Set 'entity' (for example sensor.meal_plan)");
+    if (!config) throw new Error("Invalid configuration");
     this._config = {
+      entity: "sensor.meal_plan",
       title: "This week's meals",
       recipes_entity: "sensor.meal_planner_recipes",
       show_images: true,

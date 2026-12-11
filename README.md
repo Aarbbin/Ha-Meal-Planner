@@ -7,7 +7,7 @@ with ingredients and step-by-step instructions.
   or from a **photo of a HelloFresh recipe card**; edit and delete them.
 - **Weekly list**: meals aren't tied to days. Every week (Sunday 17:00 by default) the list resets,
   the dashboard card shows your saved recipes to tick, and **Done** confirms the week.
-- **Dashboard card** (`custom:meal-plan-card`) is included and loads automatically.
+- **Dashboard card** (`custom:meal-plan-card`) is included and added to your dashboard resources automatically.
 - Everything is saved in `.storage/meal_planner`, so normal HA backups include it.
 
 ## Install with HACS
@@ -19,7 +19,9 @@ with ingredients and step-by-step instructions.
    ```yaml
    type: custom:meal-plan-card
    ```
-   (No dashboard resource is needed; the integration loads the card for you. Refresh the browser once after installing.)
+   The integration adds the card to your dashboard resources for you. After installing or updating, refresh the browser once
+   (in the mobile app: Settings → Companion app → Troubleshooting → Reset frontend cache).
+   If your dashboard resources are managed in YAML, add it yourself: `url: /meal_planner_static/meal-plan-card.js`, `type: module`.
 
 Updates appear in HACS like any other integration and update the card too.
 
