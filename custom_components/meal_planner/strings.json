@@ -1,0 +1,255 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Meal Planner",
+        "description": "Store recipes and pick the week's meals.",
+        "data": {
+          "reset_day": "Weekly reset day",
+          "reset_time": "Weekly reset time",
+          "ai_task_entity": "AI for photo import"
+        },
+        "data_description": {
+          "reset_day": "When this week's meals are cleared so you can pick the next week's.",
+          "reset_time": "Time of day for the reset.",
+          "ai_task_entity": "The AI Task entity that reads recipe card photos. Leave empty to use your preferred one."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Meal Planner is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "reset_day": "Weekly reset day",
+          "reset_time": "Weekly reset time",
+          "ai_task_entity": "AI for photo import"
+        },
+        "data_description": {
+          "reset_day": "When this week's meals are cleared so you can pick the next week's.",
+          "reset_time": "Time of day for the reset.",
+          "ai_task_entity": "The AI Task entity that reads recipe card photos. Leave empty to use your preferred one."
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekday": {
+      "options": {
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday",
+        "saturday": "Saturday",
+        "sunday": "Sunday"
+      }
+    },
+    "meal_type": {
+      "options": {
+        "breakfast": "Breakfast",
+        "lunch": "Lunch",
+        "dinner": "Dinner"
+      }
+    }
+  },
+  "services": {
+    "add_recipe": {
+      "name": "Add recipe",
+      "description": "Add a recipe by hand.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Recipe name."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Short description."
+        },
+        "ingredients": {
+          "name": "Ingredients",
+          "description": "List of ingredients, as text lines like '200 g rice' or as objects with name, quantity, unit, note."
+        },
+        "steps": {
+          "name": "Steps",
+          "description": "List of steps in order, as text lines or objects with text and image."
+        },
+        "servings": {
+          "name": "Servings",
+          "description": "Number of servings."
+        },
+        "prep_time": {
+          "name": "Prep time",
+          "description": "Preparation time in minutes."
+        },
+        "total_time": {
+          "name": "Total time",
+          "description": "Total time in minutes."
+        },
+        "tags": {
+          "name": "Tags",
+          "description": "List of tags."
+        },
+        "image": {
+          "name": "Image",
+          "description": "Image URL, for example /local/recipes/dish.jpg."
+        },
+        "meal_type": {
+          "name": "Meal",
+          "description": "Breakfast, lunch or dinner. Defaults to dinner."
+        },
+        "add_to_week": {
+          "name": "Add to this week",
+          "description": "Also add the recipe to this week's meals."
+        }
+      }
+    },
+    "update_recipe": {
+      "name": "Update recipe",
+      "description": "Change fields of a recipe. Fields you leave out stay as they are.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "The recipe's id."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Recipe name."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Short description."
+        },
+        "ingredients": {
+          "name": "Ingredients",
+          "description": "List of ingredients, as text lines like '200 g rice' or as objects with name, quantity, unit, note."
+        },
+        "steps": {
+          "name": "Steps",
+          "description": "List of steps in order, as text lines or objects with text and image."
+        },
+        "servings": {
+          "name": "Servings",
+          "description": "Number of servings."
+        },
+        "prep_time": {
+          "name": "Prep time",
+          "description": "Preparation time in minutes."
+        },
+        "total_time": {
+          "name": "Total time",
+          "description": "Total time in minutes."
+        },
+        "tags": {
+          "name": "Tags",
+          "description": "List of tags."
+        },
+        "image": {
+          "name": "Image",
+          "description": "Image URL, for example /local/recipes/dish.jpg."
+        },
+        "meal_type": {
+          "name": "Meal",
+          "description": "Breakfast, lunch or dinner. Defaults to dinner."
+        }
+      }
+    },
+    "delete_recipe": {
+      "name": "Delete recipe",
+      "description": "Delete a recipe.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "The recipe's id."
+        }
+      }
+    },
+    "set_week_meals": {
+      "name": "Set this week's meals",
+      "description": "Replace this week's meals with these recipes and mark the week as planned (the card's Done button).",
+      "fields": {
+        "recipe_ids": {
+          "name": "Recipe IDs",
+          "description": "The recipes chosen for this week."
+        }
+      }
+    },
+    "add_week_meal": {
+      "name": "Add meal to this week",
+      "description": "Add one recipe to this week's meals.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "The recipe's id."
+        }
+      }
+    },
+    "remove_week_meal": {
+      "name": "Remove meal from this week",
+      "description": "Remove one recipe from this week's meals.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "The recipe's id."
+        }
+      }
+    },
+    "set_cooked": {
+      "name": "Mark meal cooked",
+      "description": "Tick a meal in this week's list as cooked, or untick it.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "The recipe's id."
+        },
+        "cooked": {
+          "name": "Cooked",
+          "description": "Whether the meal has been cooked."
+        }
+      }
+    },
+    "start_new_week": {
+      "name": "Start a new week",
+      "description": "Clear this week's meals now and go back to picking, as the weekly reset does."
+    },
+    "import_from_url": {
+      "name": "Import recipe from link",
+      "description": "Import a recipe from a HelloFresh link or another recipe website.",
+      "fields": {
+        "url": {
+          "name": "Recipe link",
+          "description": "A HelloFresh recipe link (Share in the HelloFresh app gives one) or any recipe page with schema.org markup."
+        },
+        "add_to_week": {
+          "name": "Add to this week",
+          "description": "Also add the recipe to this week's meals."
+        }
+      }
+    },
+    "import_from_photo": {
+      "name": "Import recipe from photo",
+      "description": "Read a photographed recipe card (such as HelloFresh) with your AI Task entity and save it as a recipe.",
+      "fields": {
+        "images": {
+          "name": "Photos",
+          "description": "Photos of the recipe card, front and back. Upload them in Media > My media first."
+        },
+        "servings": {
+          "name": "Servings",
+          "description": "Which serving size to use when the card lists several (for example 2 or 4)."
+        },
+        "ai_task_entity": {
+          "name": "AI Task entity",
+          "description": "The AI that reads the photos. Defaults to the one in Meal Planner's options, then your preferred AI Task entity."
+        },
+        "add_to_week": {
+          "name": "Add to this week",
+          "description": "Also add the recipe to this week's meals."
+        }
+      }
+    }
+  }
+}

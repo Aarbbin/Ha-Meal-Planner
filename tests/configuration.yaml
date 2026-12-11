@@ -1,0 +1,11 @@
+default_config:
+fake_ai:
+homeassistant:
+  time_zone: Europe/London
+  media_dirs:
+    local: /tmp/hatest/config/media
+  allowlist_external_dirs: [/tmp/hatest/config/media]
+logger:
+  default: warning
+  logs:
+    custom_components.meal_planner: debug

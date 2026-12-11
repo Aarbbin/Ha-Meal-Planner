@@ -1,0 +1,99 @@
+add_recipe:
+  fields:
+    name:
+      required: true
+      example: "Creamy Tuscan Chicken"
+      selector: {text: {}}
+    description:
+      selector: {text: {multiline: true}}
+    ingredients:
+      example: ["300 g chicken breast", "1 tbsp olive oil", {"name": "spinach", "quantity": 100, "unit": "g"}]
+      selector: {object: {}}
+    steps:
+      example: ["Preheat the oven to 220°C.", "Season the chicken."]
+      selector: {object: {}}
+    servings:
+      selector: {number: {min: 1, max: 20, mode: box}}
+    prep_time:
+      selector: {number: {min: 0, max: 600, unit_of_measurement: min, mode: box}}
+    total_time:
+      selector: {number: {min: 0, max: 1440, unit_of_measurement: min, mode: box}}
+    tags:
+      example: ["quick", "family"]
+      selector: {object: {}}
+    image:
+      example: "/local/recipes/tuscan-chicken.jpg"
+      selector: {text: {}}
+    meal_type: &meal_type
+      selector:
+        select:
+          options: [breakfast, lunch, dinner]
+          translation_key: meal_type
+    add_to_week: &add_to_week
+      selector: {boolean: {}}
+update_recipe:
+  fields:
+    recipe_id: &recipe_id
+      required: true
+      selector: {text: {}}
+    name:
+      selector: {text: {}}
+    description:
+      selector: {text: {multiline: true}}
+    ingredients:
+      selector: {object: {}}
+    steps:
+      selector: {object: {}}
+    servings:
+      selector: {number: {min: 1, max: 20, mode: box}}
+    prep_time:
+      selector: {number: {min: 0, max: 600, unit_of_measurement: min, mode: box}}
+    total_time:
+      selector: {number: {min: 0, max: 1440, unit_of_measurement: min, mode: box}}
+    tags:
+      selector: {object: {}}
+    image:
+      selector: {text: {}}
+    meal_type: *meal_type
+delete_recipe:
+  fields:
+    recipe_id: *recipe_id
+set_week_meals:
+  fields:
+    recipe_ids:
+      required: true
+      example: ["a1b2c3d4e5f6", "0f9e8d7c6b5a"]
+      selector: {object: {}}
+add_week_meal:
+  fields:
+    recipe_id: *recipe_id
+remove_week_meal:
+  fields:
+    recipe_id: *recipe_id
+set_cooked:
+  fields:
+    recipe_id: *recipe_id
+    cooked:
+      default: true
+      selector: {boolean: {}}
+start_new_week:
+import_from_url:
+  fields:
+    url:
+      required: true
+      example: "https://www.hellofresh.co.uk/recipes/..."
+      selector: {text: {type: url}}
+    add_to_week: *add_to_week
+import_from_photo:
+  fields:
+    images:
+      required: true
+      selector:
+        media:
+          accept: ["image/*"]
+          multiple: true
+    servings:
+      selector: {number: {min: 1, max: 6, mode: box}}
+    ai_task_entity:
+      selector: {entity: {domain: ai_task}}
+    add_to_week: *add_to_week
