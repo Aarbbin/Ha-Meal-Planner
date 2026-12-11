@@ -1,5 +1,5 @@
 /*
- * Meal Plan Card for Home Assistant  (v0.2.0)
+ * Meal Plan Card for Home Assistant  (v0.3.0)
  *
  * Shows this week's chosen meals as a list. Tap a meal for its ingredients and method.
  * After the weekly reset (Sunday 17:00 by default, run by the meal_planner integration)
@@ -21,7 +21,7 @@
  *   websocket meal_planner/recipe { recipe_id }      (view a recipe from the tick list)
  */
 
-const CARD_VERSION = "0.2.0";
+const CARD_VERSION = "0.3.0";
 
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -79,6 +79,14 @@ class MealPlanCard extends HTMLElement {
         { name: "recipes_entity", selector: { entity: { domain: "sensor" } } },
         { name: "title", selector: { text: {} } },
         {
+          name: "tile_style",
+          selector: { select: { mode: "dropdown", options: [
+            { value: "dark", label: "Dark tiles" },
+            { value: "theme", label: "Follow my theme" },
+          ] } },
+        },
+        { name: "accent_color", selector: { text: {} } },
+        {
           type: "grid",
           name: "",
           schema: [
@@ -94,6 +102,8 @@ class MealPlanCard extends HTMLElement {
           title: "Title",
           show_images: "Show images",
           compact: "Compact layout",
+          tile_style: "Tile style",
+          accent_color: "Accent colour (CSS, e.g. #ff7a1a)",
         }[s.name]),
     };
   }
@@ -105,8 +115,12 @@ class MealPlanCard extends HTMLElement {
       recipes_entity: "sensor.meal_planner_recipes",
       show_images: true,
       compact: false,
+      tile_style: "dark",
       ...config,
     };
+    this.setAttribute("tile-style", this._config.tile_style === "theme" ? "theme" : "dark");
+    if (this._config.accent_color) this.style.setProperty("--meal-accent", this._config.accent_color);
+    else this.style.removeProperty("--meal-accent");
     this._lastSig = null;
     this._render();
   }
@@ -251,41 +265,53 @@ class MealPlanCard extends HTMLElement {
     this._bind();
   }
 
-  _thumb(m) {
+  _plate(m) {
     if (!this._config.show_images || this._config.compact) return "";
     const img = safeUrl(m.image);
-    return img
-      ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy">`
-      : `<div class="thumb ph"><ha-icon icon="mdi:food"></ha-icon></div>`;
+    return `<div class="plate">${
+      img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<ha-icon icon="mdi:silverware-fork-knife"></ha-icon>`
+    }</div>`;
+  }
+
+  // One recipe tile, shared by the week list and the Sunday tick list.
+  _tile(m, { mode, picked = false, lastWeek = false, canCook = false }) {
+    const time = Number(m.total_time) > 0 ? Number(m.total_time) : null;
+    const pill = lastWeek ? "Last week" : "";
+    const stats = [
+      time
+        ? `<div class="stat"><ha-icon icon="mdi:clock-time-four"></ha-icon><div><b>${esc(time >= 60 ? fmtMinutes(time).replace(" min", "m") : time)}</b><small>${time >= 60 ? "" : "min"}</small></div></div>`
+        : "",
+      m.servings
+        ? `<div class="stat"><ha-icon icon="mdi:account-group"></ha-icon><div><b>${esc(m.servings)}</b><small>serves</small></div></div>`
+        : "",
+    ].join("");
+    const action = mode === "pick" ? `data-pick="${esc(m.id)}" aria-pressed="${picked}"` : `data-recipe="${esc(m.id)}"`;
+    const corner =
+      mode === "pick"
+        ? `<span class="check ${picked ? "on" : ""}"><ha-icon icon="mdi:check"></ha-icon></span>`
+        : canCook
+        ? `<button class="check cook ${m.cooked ? "on" : ""}" data-cook="${esc(m.id)}" title="${m.cooked ? "Mark as not cooked" : "Mark as cooked"}"><ha-icon icon="mdi:check"></ha-icon></button>`
+        : "";
+    return `
+      <div class="tile ${picked ? "picked" : ""} ${m.cooked && mode !== "pick" ? "cooked" : ""}">
+        <button class="tile-main" ${action}>
+          <div class="tile-text">
+            ${pill ? `<span class="pill ${lastWeek ? "last" : ""}">${esc(pill)}</span>` : ""}
+            <div class="name">${esc(m.name || "Untitled recipe")}</div>
+            ${stats ? `<div class="stats">${stats}</div>` : ""}
+          </div>
+          ${this._plate(m)}
+        </button>
+        ${corner}
+        ${mode === "pick" ? `<button class="view" data-view="${esc(m.id)}" title="View recipe"><ha-icon icon="mdi:book-open-variant"></ha-icon></button>` : ""}
+      </div>`;
   }
 
   _renderWeek(plan) {
     const canCook = this._hasService("set_cooked");
     const list = plan.meals.length
-      ? `<div class="list ${this._config.compact ? "compact" : ""}">${plan.meals
-          .map((m) => {
-            const time = fmtMinutes(m.total_time);
-            return `
-            <div class="meal ${m.cooked ? "cooked" : ""}">
-              ${
-                canCook
-                  ? `<button class="tick ${m.cooked ? "on" : ""}" data-cook="${esc(m.id)}" title="${m.cooked ? "Mark as not cooked" : "Mark as cooked"}"><ha-icon icon="mdi:check"></ha-icon></button>`
-                  : ""
-              }
-              <button class="meal-main" data-recipe="${esc(m.id)}">
-                ${this._thumb(m)}
-                <div class="meal-text">
-                  <div class="meal-name">${esc(m.name || "Untitled recipe")}</div>
-                  <div class="meal-meta">
-                    ${time ? `<span><ha-icon icon="mdi:clock-outline"></ha-icon>${esc(time)}</span>` : ""}
-                    ${m.servings ? `<span><ha-icon icon="mdi:account-group"></ha-icon>${esc(m.servings)}</span>` : ""}
-                    ${m.cooked ? `<span class="chip">Cooked</span>` : ""}
-                  </div>
-                </div>
-                <ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>
-              </button>
-            </div>`;
-          })
+      ? `<div class="grid ${this._config.compact ? "compact" : ""}">${plan.meals
+          .map((m) => this._tile(m, { mode: "week", canCook }))
           .join("")}</div>`
       : `<div class="msg">No meals chosen for this week.</div>`;
     return `${list}
@@ -310,31 +336,12 @@ class MealPlanCard extends HTMLElement {
     const n = this._picked.size;
     return `
       ${lib.length > 8 ? `<input class="search" type="search" placeholder="Search recipes" value="${esc(this._filter)}">` : ""}
-      <div class="list ${this._config.compact ? "compact" : ""}">
+      <div class="grid ${this._config.compact ? "compact" : ""}">
         ${shown
-          .map((r) => {
-            const on = this._picked.has(String(r.id));
-            const time = fmtMinutes(r.total_time);
-            return `
-            <div class="meal ${on ? "picked" : ""}">
-              <button class="pick" data-pick="${esc(r.id)}" aria-pressed="${on}">
-                <span class="box">${on ? `<ha-icon icon="mdi:check"></ha-icon>` : ""}</span>
-                ${this._thumb(r)}
-                <div class="meal-text">
-                  <div class="meal-name">${esc(r.name || "Untitled recipe")}</div>
-                  <div class="meal-meta">
-                    ${time ? `<span><ha-icon icon="mdi:clock-outline"></ha-icon>${esc(time)}</span>` : ""}
-                    ${last.has(String(r.id)) ? `<span class="chip last">Last week</span>` : ""}
-                    ${(r.tags || []).slice(0, 3).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}
-                  </div>
-                </div>
-              </button>
-              <button class="icon-btn" data-view="${esc(r.id)}" title="View recipe"><ha-icon icon="mdi:book-open-variant"></ha-icon></button>
-            </div>`;
-          })
+          .map((r) => this._tile(r, { mode: "pick", picked: this._picked.has(String(r.id)), lastWeek: last.has(String(r.id)) }))
           .join("")}
-        ${shown.length ? "" : `<div class="msg">No recipes match.</div>`}
       </div>
+      ${shown.length ? "" : `<div class="msg">No recipes match.</div>`}
       <div class="actions sticky">
         <span class="count">${n} ${n === 1 ? "meal" : "meals"} ticked</span>
         ${this._editing ? `<button class="btn flat" data-act="cancel">Cancel</button>` : ""}
@@ -343,7 +350,6 @@ class MealPlanCard extends HTMLElement {
         </button>
       </div>`;
   }
-
   _renderDialog(r) {
     const baseServ = Number(r.servings) || 0;
     const serv = this._servings || baseServ;
@@ -515,12 +521,19 @@ class MealPlanCard extends HTMLElement {
 }
 
 const STYLES = `
-  :host { display: block; }
+  :host { display: block;
+    --meal-accent: #ff7a1a;
+    --meal-tile-bg: #141416; --meal-tile-fg: #f5f5f5; --meal-tile-muted: rgba(255,255,255,.6);
+    --meal-tile-border: rgba(255,255,255,.08); --meal-pill-bg: rgba(255,255,255,.04); --meal-pill-border: rgba(255,255,255,.28); }
+  :host([tile-style="theme"]) {
+    --meal-tile-bg: var(--secondary-background-color, #f3f3f3); --meal-tile-fg: var(--primary-text-color);
+    --meal-tile-muted: var(--secondary-text-color); --meal-tile-border: var(--divider-color, rgba(0,0,0,.1));
+    --meal-pill-bg: transparent; --meal-pill-border: var(--divider-color, rgba(0,0,0,.25)); }
   ha-card { padding: 12px 16px 16px; }
   ha-icon { --mdc-icon-size: 18px; }
   button { font: inherit; color: inherit; }
   .header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .header > ha-icon { color: var(--primary-color); --mdc-icon-size: 24px; }
+  .header > ha-icon { color: var(--meal-accent); --mdc-icon-size: 24px; }
   .title { font-size: 1.15rem; font-weight: 500; }
   .sub { font-size: .82rem; color: var(--secondary-text-color); }
   .icon-btn { background: none; border: none; cursor: pointer; padding: 8px; border-radius: 50%; display: inline-flex; color: var(--secondary-text-color); flex: none; }
@@ -529,40 +542,57 @@ const STYLES = `
   .msg.warn { color: var(--error-color, #db4437); }
   .empty { color: var(--secondary-text-color); font-style: italic; font-size: .9rem; }
 
-  .list { display: flex; flex-direction: column; gap: 6px; }
-  .meal { display: flex; align-items: center; gap: 6px; border-radius: 10px; border: 1px solid var(--divider-color, rgba(127,127,127,.2)); padding: 4px; }
-  .meal-main, .pick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; cursor: pointer;
-                      background: none; border: none; padding: 4px; border-radius: 8px; }
-  .meal-main:hover, .pick:hover { background: var(--secondary-background-color, rgba(127,127,127,.08)); }
-  .meal.cooked .meal-name { text-decoration: line-through; color: var(--secondary-text-color); }
-  .meal.picked { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
-  .thumb { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; flex: none; }
-  .thumb.ph { display: flex; align-items: center; justify-content: center; background: var(--secondary-background-color, rgba(127,127,127,.12)); color: var(--primary-color); }
-  .thumb.ph ha-icon { --mdc-icon-size: 24px; }
-  .meal-text { flex: 1; min-width: 0; }
-  .meal-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meal-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .8rem; color: var(--secondary-text-color); margin-top: 2px; }
-  .meal-meta ha-icon { --mdc-icon-size: 14px; margin-right: 2px; vertical-align: -2px; }
-  .chev { color: var(--secondary-text-color); flex: none; }
-  .chip { display: inline-block; font-size: .72rem; padding: 1px 8px; border-radius: 10px; background: var(--secondary-background-color, rgba(127,127,127,.15)); text-transform: capitalize; }
-  .chip.last { text-transform: none; background: color-mix(in srgb, var(--warning-color, #ffa600) 25%, transparent); }
-  .tick { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 2px solid var(--divider-color, #bbb); background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: transparent; margin-left: 4px; }
-  .tick.on { background: var(--success-color, #43a047); border-color: var(--success-color, #43a047); color: #fff; }
-  .box { width: 22px; height: 22px; flex: none; border-radius: 6px; border: 2px solid var(--primary-color); display: flex; align-items: center; justify-content: center; color: var(--text-primary-color, #fff); }
-  .picked .box { background: var(--primary-color); }
-  .box ha-icon { --mdc-icon-size: 16px; }
-  .list.compact .meal { border: none; padding: 0; }
-  .list.compact .meal-main, .list.compact .pick { padding: 6px 4px; }
-
+  /* Recipe tiles: dark rounded cards with a round plate photo on the right. */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+  .tile { position: relative; border-radius: 22px; overflow: hidden; background: var(--meal-tile-bg);
+          border: 1px solid var(--meal-tile-border); box-shadow: 0 4px 14px rgba(0,0,0,.18); transition: transform .12s, border-color .12s; }
+  .tile:hover { transform: translateY(-1px); }
+  .tile-main { display: flex; align-items: stretch; width: 100%; min-height: 132px; padding: 0; border: none; background: none; cursor: pointer; text-align: left; color: var(--meal-tile-fg); }
+  .tile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px 4px 14px 16px; position: relative; z-index: 1; }
+  .pill { align-self: flex-start; font-size: .72rem; font-weight: 500; padding: 3px 9px; border-radius: 8px;
+          border: 1px solid var(--meal-pill-border); color: var(--meal-tile-fg); background: var(--meal-pill-bg); text-transform: capitalize; white-space: nowrap; }
+  .pill.last { color: var(--meal-accent); border-color: color-mix(in srgb, var(--meal-accent) 50%, transparent); text-transform: none; }
+  .name { font-size: 1.05rem; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .stats { display: flex; gap: 16px; margin-top: auto; }
+  .stat { display: flex; align-items: flex-start; gap: 6px; }
+  .stat ha-icon { --mdc-icon-size: 18px; color: var(--meal-accent); margin-top: 1px; }
+  .stat b { display: block; font-size: .95rem; line-height: 1.1; }
+  .stat small { display: block; font-size: .72rem; color: var(--meal-tile-muted); }
+  .plate { flex: none; width: 128px; position: relative; display: flex; align-items: center; justify-content: flex-end; }
+  .plate img, .plate ha-icon { width: 150px; height: 150px; border-radius: 50%; object-fit: cover; margin-right: -38px;
+          box-shadow: -6px 0 18px rgba(0,0,0,.45); }
+  .plate ha-icon { display: flex; align-items: center; justify-content: center; --mdc-icon-size: 46px; color: var(--meal-accent);
+          background: radial-gradient(circle at 40% 40%, color-mix(in srgb, var(--meal-accent) 22%, var(--meal-tile-bg)), var(--meal-tile-bg) 72%);
+          border: 1px solid var(--meal-tile-border); }
+  :host([tile-style="theme"]) .plate img, :host([tile-style="theme"]) .plate ha-icon { box-shadow: -4px 0 12px rgba(0,0,0,.15); }
+  .check { position: absolute; top: 10px; right: 10px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; padding: 0;
+           display: flex; align-items: center; justify-content: center; border: 2px solid rgba(255,255,255,.85);
+           background: rgba(0,0,0,.45); color: transparent; backdrop-filter: blur(4px); pointer-events: none; }
+  .check.cook { pointer-events: auto; cursor: pointer; }
+  .check.on { background: var(--meal-accent); border-color: var(--meal-accent); color: #fff; }
+  .check ha-icon { --mdc-icon-size: 18px; }
+  .view { position: absolute; bottom: 10px; right: 10px; z-index: 2; width: 32px; height: 32px; border-radius: 50%; padding: 0; cursor: pointer;
+          display: flex; align-items: center; justify-content: center; border: none; background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(4px); }
+  .view ha-icon { --mdc-icon-size: 17px; }
+  .tile.picked { border-color: var(--meal-accent); box-shadow: 0 0 0 2px var(--meal-accent), 0 4px 14px rgba(0,0,0,.18); }
+  .tile.cooked .tile-text { opacity: .55; }
+  .tile.cooked .plate { filter: grayscale(.7) brightness(.8); }
+  .cooked-pill { position: absolute; bottom: 10px; right: 10px; z-index: 2; background: var(--meal-accent); border-color: var(--meal-accent); color: #fff; }
+  .grid.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; }
+  .grid.compact .tile { border-radius: 14px; }
+  .grid.compact .tile-main { min-height: 0; }
+  .grid.compact .tile-text { padding: 10px 44px 10px 12px; gap: 4px; }
+  .grid.compact .pill, .grid.compact .view, .grid.compact .cooked-pill { display: none; }
+  .grid.compact .name { font-size: .95rem; }
   .search { width: 100%; box-sizing: border-box; padding: 10px 12px; margin-bottom: 8px; border-radius: 8px; font: inherit;
             border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
   .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
   .actions.sticky { position: sticky; bottom: 0; background: var(--card-background-color, #fff); padding-top: 8px; }
   .count { margin-right: auto; color: var(--secondary-text-color); font-size: .9rem; }
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 20px; cursor: pointer; font-weight: 500;
-         border: 1px solid var(--divider-color, #ccc); background: none; color: var(--primary-color); }
+         border: 1px solid var(--divider-color, #ccc); background: none; color: var(--meal-accent); }
   .btn.flat { border-color: transparent; }
-  .btn.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .btn.primary { background: var(--meal-accent); border-color: var(--meal-accent); color: var(--text-primary-color, #fff); }
   .btn[disabled] { opacity: .6; cursor: default; }
 
   .overlay { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -575,20 +605,20 @@ const STYLES = `
   h3 { margin: 0 0 10px; font-size: 1.05rem; font-weight: 600; }
   .desc { margin: 0 0 10px; color: var(--secondary-text-color); }
   .dmeta { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: .9rem; margin-bottom: 8px; }
-  .dmeta ha-icon { margin-right: 4px; vertical-align: -3px; color: var(--primary-color); }
+  .dmeta ha-icon { margin-right: 4px; vertical-align: -3px; color: var(--meal-accent); }
   .mini { border: 1px solid var(--divider-color, #ccc); background: none; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; line-height: 1; margin: 0 4px; }
   .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .cols { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 28px; margin-top: 16px; }
   @media (max-width: 640px) { .cols { grid-template-columns: 1fr; } }
   ul.ingredients, ol.steps { list-style: none; margin: 0; padding: 0; }
   ul.ingredients li { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; border-bottom: 1px dashed var(--divider-color, rgba(127,127,127,.2)); }
-  .cbox { width: 16px; height: 16px; border: 2px solid var(--primary-color); border-radius: 4px; flex: none; margin-top: 2px; }
-  li.done .cbox { background: var(--primary-color); }
+  .cbox { width: 16px; height: 16px; border: 2px solid var(--meal-accent); border-radius: 4px; flex: none; margin-top: 2px; }
+  li.done .cbox { background: var(--meal-accent); }
   ul.ingredients li.done span:last-child { text-decoration: line-through; color: var(--secondary-text-color); }
   ol.steps li { display: flex; gap: 12px; padding: 8px 0; cursor: pointer; }
   ol.steps li p { margin: 2px 0 0; line-height: 1.5; }
   ol.steps li img { max-width: 100%; border-radius: 8px; margin-top: 6px; }
-  .num { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: .9rem; }
+  .num { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--meal-accent); color: var(--text-primary-color, #fff); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: .9rem; }
   ol.steps li.done { opacity: .45; }
   ol.steps li.done .num { background: var(--secondary-text-color); }
   .source { margin-top: 18px; font-size: .8rem; color: var(--secondary-text-color); }
