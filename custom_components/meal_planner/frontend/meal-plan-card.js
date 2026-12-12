@@ -1,5 +1,5 @@
 /*
- * Meal Plan Card for Home Assistant  (v0.4.0)
+ * Meal Plan Card for Home Assistant  (v0.4.1)
  *
  * Shows this week's chosen meals as a list. Tap a meal for its ingredients and method.
  * After the weekly reset (Sunday 17:00 by default, run by the meal_planner integration)
@@ -22,7 +22,9 @@
  *   websocket meal_planner/recipe { recipe_id }      (view a recipe from the tick list)
  */
 
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.4.1";
+
+const SOURCE_LABELS = { hellofresh: "HelloFresh", gousto: "Gousto", web: "Web link", manual: "Added by hand" };
 
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -508,7 +510,7 @@ class MealPlanCard extends HTMLElement {
                 }
               </section>
             </div>
-            ${r.source ? `<div class="source">Source: ${esc(r.source === "hellofresh" ? "HelloFresh" : r.source)}</div>` : ""}
+            ${r.source ? `<div class="source">Source: ${esc(SOURCE_LABELS[r.source] || r.source)}</div>` : ""}
           </div>
         </div>
       </div>`;
