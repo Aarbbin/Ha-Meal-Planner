@@ -19,6 +19,7 @@ _LOGGER = logging.getLogger(__name__)
 PANEL_URL = f"/{DOMAIN}_static"
 PANEL_FILE = "meal-planner-panel.js"
 CARD_FILE = "meal-plan-card.js"
+FRONTEND_VERSIONS = f"{DOMAIN}_frontend_versions"
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:
@@ -27,6 +28,10 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         [StaticPathConfig(PANEL_URL, str(folder), cache_headers=False)]
     )
     version = (await hass.async_add_executor_job((folder / PANEL_FILE).stat)).st_mtime_ns
+    # The page and card compare these with the copy they were loaded from, and
+    # reload themselves after an update (see meal_planner/frontend).
+    versions = hass.data.setdefault(FRONTEND_VERSIONS, {})
+    versions["panel"] = str(version)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="meal-planner",
@@ -44,6 +49,7 @@ async def async_register_panel(hass: HomeAssistant) -> None:
     card = folder / CARD_FILE
     if await hass.async_add_executor_job(card.exists):
         card_version = (await hass.async_add_executor_job(card.stat)).st_mtime_ns
+        versions["card"] = str(card_version)
         await _async_register_card(hass, f"{PANEL_URL}/{CARD_FILE}", f"{PANEL_URL}/{CARD_FILE}?v={card_version}")
 
 

@@ -54,6 +54,33 @@ const fmtQty = (q) => {
   return String(Math.round(n * 10) / 10);
 };
 
+
+// Reload once when Home Assistant serves a newer copy of this file (after an update and restart),
+// so nobody has to clear the app cache by hand.
+const MP_LOADED_VERSION = new URL(import.meta.url).searchParams.get("v");
+async function mpReloadIfUpdated(hass, key, tries = 12) {
+  if (!MP_LOADED_VERSION || !hass?.callWS) return;
+  let served;
+  try {
+    served = (await hass.callWS({ type: "meal_planner/frontend" }))[key];
+  } catch (_e) {
+    // Home Assistant may still be starting up after a restart: try again shortly.
+    if (tries > 1) setTimeout(() => mpReloadIfUpdated(hass, key, tries - 1), 5000);
+    return;
+  }
+  if (!served || served === MP_LOADED_VERSION) return;
+  const flag = `meal_planner_reloaded_${key}_${served}`;
+  if (sessionStorage.getItem(flag)) return; // never loop
+  sessionStorage.setItem(flag, "1");
+  location.reload();
+}
+function mpWatchForUpdates(hass, key) {
+  if (!hass?.connection || hass.connection.__mpWatch?.[key]) return;
+  hass.connection.__mpWatch = { ...(hass.connection.__mpWatch || {}), [key]: true };
+  hass.connection.addEventListener("ready", () => mpReloadIfUpdated(hass, key)); // after a restart
+  mpReloadIfUpdated(hass, key);
+}
+
 class MealPlanCard extends HTMLElement {
   constructor() {
     super();
@@ -131,6 +158,7 @@ class MealPlanCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    mpWatchForUpdates(hass, "card");
     if (!this._config) return;
     const a = hass.states[this._config.entity];
     const b = hass.states[this._config.recipes_entity];

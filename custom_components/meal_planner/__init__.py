@@ -37,9 +37,15 @@ from .const import (
     STATUS_PLANNING,
     WEEKDAYS,
 )
-from .images import async_media_path, async_register_images, remove_recipe_images, save_recipe_image
+from .images import (
+    async_media_path,
+    async_register_images,
+    pick_dish_photo,
+    remove_recipe_images,
+    save_recipe_image,
+)
 from .importers import async_import_photo, async_import_url
-from .panel import async_register_panel
+from .panel import FRONTEND_VERSIONS, async_register_panel
 from .store import MealPlannerStore, last_reset_before
 
 _LOGGER = logging.getLogger(__name__)
@@ -231,8 +237,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         parsed = await async_import_photo(hass, call.data["images"], entity, call.data.get("servings"))
         box = parsed.pop("photo_box", None)
         index = parsed.pop("photo_image", None)
-        if not isinstance(index, int) or not 0 <= index < len(paths):
-            index, box = 0, None
+        try:
+            index, box = await hass.async_add_executor_job(pick_dish_photo, paths, index, box)
+        except OSError as err:
+            _LOGGER.warning("Could not check the card photos: %s", err)
+            if not isinstance(index, int) or not 0 <= index < len(paths):
+                index, box = 0, None
         recipe = store.add_recipe(parsed)
         # Use the dish photo from the card (the whole first photo if the AI didn't find one).
         try:
@@ -263,6 +273,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_week)
     websocket_api.async_register_command(hass, ws_recipes)
     websocket_api.async_register_command(hass, ws_recipe)
+    websocket_api.async_register_command(hass, ws_frontend)
     await async_register_images(hass)
     await async_register_panel(hass)
     return True
@@ -319,6 +330,13 @@ def ws_week(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
         connection.send_error(msg["id"], "not_loaded", str(err))
         return
     connection.send_result(msg["id"], week_info(store))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "meal_planner/frontend"})
+@callback
+def ws_frontend(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Versions of the page and card files being served, so old copies can reload."""
+    connection.send_result(msg["id"], dict(hass.data.get(FRONTEND_VERSIONS, {})))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "meal_planner/recipes"})

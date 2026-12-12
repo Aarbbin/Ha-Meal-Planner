@@ -22,6 +22,33 @@ const ingredientLine = (i) =>
   [fmtQty(i.quantity), i.unit, i.name].filter((x) => x !== "" && x !== null && x !== undefined).join(" ") +
   (i.note ? ` (${i.note})` : "");
 
+
+// Reload once when Home Assistant serves a newer copy of this file (after an update and restart),
+// so nobody has to clear the app cache by hand.
+const MP_LOADED_VERSION = new URL(import.meta.url).searchParams.get("v");
+async function mpReloadIfUpdated(hass, key, tries = 12) {
+  if (!MP_LOADED_VERSION || !hass?.callWS) return;
+  let served;
+  try {
+    served = (await hass.callWS({ type: "meal_planner/frontend" }))[key];
+  } catch (_e) {
+    // Home Assistant may still be starting up after a restart: try again shortly.
+    if (tries > 1) setTimeout(() => mpReloadIfUpdated(hass, key, tries - 1), 5000);
+    return;
+  }
+  if (!served || served === MP_LOADED_VERSION) return;
+  const flag = `meal_planner_reloaded_${key}_${served}`;
+  if (sessionStorage.getItem(flag)) return; // never loop
+  sessionStorage.setItem(flag, "1");
+  location.reload();
+}
+function mpWatchForUpdates(hass, key) {
+  if (!hass?.connection || hass.connection.__mpWatch?.[key]) return;
+  hass.connection.__mpWatch = { ...(hass.connection.__mpWatch || {}), [key]: true };
+  hass.connection.addEventListener("ready", () => mpReloadIfUpdated(hass, key)); // after a restart
+  mpReloadIfUpdated(hass, key);
+}
+
 const EMPTY = {
   name: "", description: "", servings: "", prep_time: "", total_time: "", tags: [], image: "",
   meal_type: "dinner", ingredients: [], steps: [],
@@ -50,6 +77,7 @@ class MealPlannerPanel extends HTMLElement {
       this._menu.hass = hass;
     }
     if (first) {
+      mpWatchForUpdates(hass, "panel");
       this._render();
       this._load();
       this._subscribe();
@@ -324,8 +352,7 @@ class MealPlannerPanel extends HTMLElement {
               .map((p, i) => `<div class="pthumb"><img src="${p.url}" alt=""><button class="x" data-rm="${i}" title="Remove">✕</button></div>`)
               .join("")}</div>` : ""}
             <div class="inline">
-              <label class="file">📷 Take photo<input id="photo-camera" type="file" accept="image/*" capture="environment"></label>
-              <label class="file">🖼 Choose photos<input id="photo-pick" type="file" accept="image/*" multiple></label>
+              <label class="file">📷 Add photos<input id="photo-pick" type="file" accept="image/*" multiple></label>
               <input id="photo-servings" type="number" min="1" max="6" placeholder="Servings" value="${esc(this._servings)}" title="Which serving size to read, if the card lists several">
               ${this._photos.length ? `<button class="primary" data-act="read">Read recipe (${this._photos.length} photo${this._photos.length === 1 ? "" : "s"})</button>` : ""}
             </div>
@@ -429,7 +456,6 @@ class MealPlannerPanel extends HTMLElement {
     act("edit", () => this._edit(this._recipes.find((x) => x.id === this._current.id)));
     act("delete", () => this._delete(this._current.id));
     c.querySelector("#url")?.addEventListener("keydown", (e) => e.key === "Enter" && this._importUrl());
-    c.querySelector("#photo-camera")?.addEventListener("change", (e) => this._addPhotos([...e.target.files]));
     c.querySelector("#photo-pick")?.addEventListener("change", (e) => this._addPhotos([...e.target.files]));
     c.querySelector("#photo-servings")?.addEventListener("input", (e) => (this._servings = e.target.value));
     c.querySelectorAll("[data-rm]").forEach((el) => el.addEventListener("click", () => this._removePhoto(Number(el.dataset.rm))));

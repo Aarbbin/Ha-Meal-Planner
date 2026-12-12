@@ -23,7 +23,8 @@ with ingredients and step-by-step instructions.
    (in the mobile app: Settings → Companion app → Troubleshooting → Reset frontend cache).
    If your dashboard resources are managed in YAML, add it yourself: `url: /meal_planner_static/meal-plan-card.js`, `type: module`.
 
-Updates appear in HACS like any other integration and update the card too.
+Updates appear in HACS like any other integration and update the card too. After updating and restarting,
+the Meals page and the card notice the new version and refresh themselves once.
 
 **Manual install:** copy `custom_components/meal_planner` into your HA `config/custom_components/` and restart.
 
@@ -50,7 +51,7 @@ Open **Meals** in the sidebar.
   It reads the page's schema.org recipe data (name, photo, times, ingredients, steps). Importing the same link again refreshes that recipe.
 - **Photos of a recipe card**: add the front and the back. They're uploaded to *Media → My media* and read by your AI.
   This needs an AI Task entity that can see images (OpenAI, Google Gemini, Anthropic, or Ollama with a vision model).
-  Add each side (Take photo works one at a time on a phone), then press **Read recipe**.
+  Tap **Add photos** for each side (camera or gallery), then press **Read recipe**.
   The dish photo is cut out of whichever side shows it and used as the recipe's picture
   (photos live in `config/meal_planner_images`). Check the result: the AI can misread a card.
 - **Change photo** on any recipe uploads your own picture. **☆** marks a recipe as a favourite;
