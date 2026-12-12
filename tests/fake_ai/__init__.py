@@ -13,7 +13,7 @@ class FakeAI(AITaskEntity):
                 '"description": "Read from ' + ",".join(files) + '", "prep_time": 10, "total_time": 25, "servings": 2, '
                 '"tags": ["quick"], "ingredients": [{"name": "pork mince", "quantity": 240, "unit": "g", "note": null}, '
                 '{"name": "hoisin sauce", "quantity": 1, "unit": "sachet", "note": null}], '
-                '"steps": ["Boil the kettle.", "Fry the pork.", "Toss with noodles and hoisin."], "photo_box": [0.5, 0, 1, 0.6]}\n```')
+                '"steps": ["Boil the kettle.", "Fry the pork.", "Toss with noodles and hoisin."], "photo_image": ' + str(files.index(next(f for f in files if "front" in f)) if any("front" in f for f in files) else "null") + ', "photo_box": [0.5, 0, 1, 0.6]}\n```')
         return GenDataTaskResult(conversation_id=chat_log.conversation_id, data=text)
 
 async def async_setup(hass, config):

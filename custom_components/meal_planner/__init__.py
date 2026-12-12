@@ -227,13 +227,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         store = _store(hass)
         entry = hass.config_entries.async_entries(DOMAIN)[0]
         entity = call.data.get("ai_task_entity") or entry.options.get(CONF_AI_TASK_ENTITY) or None
-        first_photo = await async_media_path(hass, call.data["images"][0]["media_content_id"])
+        paths = [await async_media_path(hass, img["media_content_id"]) for img in call.data["images"]]
         parsed = await async_import_photo(hass, call.data["images"], entity, call.data.get("servings"))
         box = parsed.pop("photo_box", None)
+        index = parsed.pop("photo_image", None)
+        if not isinstance(index, int) or not 0 <= index < len(paths):
+            index, box = 0, None
         recipe = store.add_recipe(parsed)
-        # Use the dish photo from the front of the card (the whole first photo if the AI gave no box).
+        # Use the dish photo from the card (the whole first photo if the AI didn't find one).
         try:
-            url = await hass.async_add_executor_job(save_recipe_image, hass, first_photo, recipe["id"], box)
+            url = await hass.async_add_executor_job(save_recipe_image, hass, paths[index], recipe["id"], box)
             recipe = store.update_recipe(recipe["id"], {"image": url})
         except HomeAssistantError as err:
             _LOGGER.warning("Saved the recipe but not its photo: %s", err)

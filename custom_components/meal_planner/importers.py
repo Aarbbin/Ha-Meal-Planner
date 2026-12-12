@@ -182,15 +182,17 @@ async def async_import_url(hass: HomeAssistant, url: str) -> dict[str, Any]:
 
 
 PHOTO_INSTRUCTIONS = """You are reading photos of a printed recipe card (for example a HelloFresh card; \
-the front usually has the title, photo, times and ingredients, the back has numbered steps).
+one side usually has the title, a photo of the dish, times and ingredients, the other has numbered steps).
 Extract the recipe and reply with ONLY a JSON object, no other text, in this exact shape:
 {"name": str, "description": str, "prep_time": int|null, "total_time": int|null, \
 "servings": int|null, "tags": [str], \
 "ingredients": [{"name": str, "quantity": number|null, "unit": str|null, "note": str|null}], \
-"steps": [str], "photo_box": [left, top, right, bottom] | null}
-"photo_box" is where the photo of the finished dish is in the FIRST image, as fractions from 0 to 1 \
-of that image's width and height (left, top, right, bottom). Fit it tightly around the food photo only, \
-leaving out the title, text and card edges. Use null if the first image has no dish photo.
+"steps": [str], "photo_image": int|null, "photo_box": [left, top, right, bottom] | null}
+The photos may be in any order: one side of a card usually shows the finished dish, the other the steps.
+"photo_image" is which photo (0 = the first) shows the finished dish. "photo_box" is where that dish photo \
+is in that image, as fractions from 0 to 1 of the image's width and height (left, top, right, bottom). \
+Fit it tightly around the food photo only, leaving out the title, text and card edges. \
+Use null for both if no photo shows the dish.
 Times are in minutes. Use the quantities for %s servings if the card lists several serving sizes. \
 Keep each numbered step as one string, in order, without the number. \
 Do not invent anything that is not on the card; use null or [] when it is missing."""

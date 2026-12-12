@@ -41,7 +41,7 @@ async def main():
         code, res = await svc("import_from_url", {"url":"http://127.0.0.1:8765/recipe.html"})
         ok(res["service_response"]["recipe"]["id"]==tus["id"], "re-importing a link updates instead of duplicating")
 
-        code, res = await svc("import_from_photo", {"images":[{"media_content_id":"media-source://media_source/local/card-front.jpg","media_content_type":"image/jpeg"}], "servings":2, "add_to_week": True})
+        code, res = await svc("import_from_photo", {"images":[{"media_content_id":"media-source://media_source/local/card-back.jpg","media_content_type":"image/jpeg"},{"media_content_id":"media-source://media_source/local/card-front.jpg","media_content_type":"image/jpeg"}], "servings":2, "add_to_week": True})
         ok(code==200, f"import_from_photo {code} {res if code!=200 else ''}")
         hoisin = res["service_response"]["recipe"]
         ok(hoisin["name"]=="Sticky Hoisin Pork Noodles" and "card-front.jpg" in hoisin["description"], "photo recipe parsed, attachment reached AI")
@@ -49,7 +49,7 @@ async def main():
         r = await s.get(B+hoisin["image"]); img = await r.read()
         from PIL import Image; import io
         im = Image.open(io.BytesIO(img))
-        ok(r.status==200 and im.size==(500,420) and im.getpixel((250,200))[0]>150, f"photo cropped to the dish: {im.size}")
+        ok(r.status==200 and im.size==(500,420) and im.getpixel((250,200))[0]>150, f"dish photo taken from the 2nd photo and cropped: {im.size}")
         ok("photo_box" not in hoisin, "photo_box not stored")
         code, res = await svc("set_favourite", {"recipe_id": hoisin["id"]})
         ok(code==200 and res["service_response"]["recipe"]["favourite"] is True, "set_favourite")

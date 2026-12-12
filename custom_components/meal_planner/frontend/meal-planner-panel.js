@@ -39,6 +39,8 @@ class MealPlannerPanel extends HTMLElement {
     this._busy = "";
     this._error = "";
     this._loaded = false;
+    this._photos = []; // [{file, url}] waiting to be read as one recipe
+    this._servings = "";
   }
 
   set hass(hass) {
@@ -236,13 +238,27 @@ class MealPlannerPanel extends HTMLElement {
     });
   }
 
-  _importPhoto(files) {
-    if (!files?.length) return;
+  _addPhotos(files) {
+    for (const file of files || []) this._photos.push({ file, url: URL.createObjectURL(file) });
+    this._render();
+  }
+
+  _removePhoto(i) {
+    const [p] = this._photos.splice(i, 1);
+    if (p) URL.revokeObjectURL(p.url);
+    this._render();
+  }
+
+  _readPhotos() {
+    if (!this._photos.length) return;
+    const files = this._photos.map((p) => p.file);
     this._run("Reading the recipe card… (this can take a minute)", async () => {
       const images = [];
       for (const file of files) images.push(await this._upload(file));
-      const servings = Number(this.shadowRoot.querySelector("#photo-servings").value) || undefined;
+      const servings = Number(this._servings) || undefined;
       const res = await this._service("import_from_photo", { images, ...(servings ? { servings } : {}) }, true);
+      this._photos.forEach((p) => URL.revokeObjectURL(p.url));
+      this._photos = [];
       await this._load();
       this._current = res.recipe;
       this._view = "edit";
@@ -302,14 +318,20 @@ class MealPlannerPanel extends HTMLElement {
             <input id="url" type="url" placeholder="Paste a HelloFresh or recipe link">
             <button data-act="url">Import link</button>
           </div>
-          <div class="inline">
-            <label class="file">Photo of a recipe card
-              <input id="photo" type="file" accept="image/*" multiple capture="environment">
-            </label>
-            <input id="photo-servings" type="number" min="1" max="6" placeholder="Servings" title="Which serving size to read, if the card lists several">
+          <div class="photos">
+            <div class="label">Photos of a recipe card <span class="muted small">(add the front and the back, then read)</span></div>
+            ${this._photos.length ? `<div class="thumbs">${this._photos
+              .map((p, i) => `<div class="pthumb"><img src="${p.url}" alt=""><button class="x" data-rm="${i}" title="Remove">✕</button></div>`)
+              .join("")}</div>` : ""}
+            <div class="inline">
+              <label class="file">📷 Take photo<input id="photo-camera" type="file" accept="image/*" capture="environment"></label>
+              <label class="file">🖼 Choose photos<input id="photo-pick" type="file" accept="image/*" multiple></label>
+              <input id="photo-servings" type="number" min="1" max="6" placeholder="Servings" value="${esc(this._servings)}" title="Which serving size to read, if the card lists several">
+              ${this._photos.length ? `<button class="primary" data-act="read">Read recipe (${this._photos.length} photo${this._photos.length === 1 ? "" : "s"})</button>` : ""}
+            </div>
           </div>
         </div>
-        <div class="muted small">In the HelloFresh app, tap Share on a recipe to get its link. For a card, you can pick the front and back photos together.</div>
+        <div class="muted small">In the HelloFresh app, tap Share on a recipe to get its link.</div>
       </div>
       <div class="card">
         <div class="row"><h2>Recipes (${this._recipes.length})</h2>
@@ -407,7 +429,11 @@ class MealPlannerPanel extends HTMLElement {
     act("edit", () => this._edit(this._recipes.find((x) => x.id === this._current.id)));
     act("delete", () => this._delete(this._current.id));
     c.querySelector("#url")?.addEventListener("keydown", (e) => e.key === "Enter" && this._importUrl());
-    c.querySelector("#photo")?.addEventListener("change", (e) => this._importPhoto([...e.target.files]));
+    c.querySelector("#photo-camera")?.addEventListener("change", (e) => this._addPhotos([...e.target.files]));
+    c.querySelector("#photo-pick")?.addEventListener("change", (e) => this._addPhotos([...e.target.files]));
+    c.querySelector("#photo-servings")?.addEventListener("input", (e) => (this._servings = e.target.value));
+    c.querySelectorAll("[data-rm]").forEach((el) => el.addEventListener("click", () => this._removePhoto(Number(el.dataset.rm))));
+    act("read", () => this._readPhotos());
     const search = c.querySelector("#search");
     search?.addEventListener("input", (e) => {
       this._search = e.target.value;
@@ -451,6 +477,13 @@ const STYLE = `
            background: var(--secondary-background-color, transparent); color: var(--primary-text-color); box-sizing: border-box; }
   .add { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
   .inline { display: flex; gap: 8px; width: 100%; flex-wrap: wrap; align-items: center; }
+  .photos { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  .label { font-size: 14px; }
+  .thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pthumb { position: relative; width: 96px; height: 96px; border-radius: 8px; overflow: hidden; border: 1px solid var(--divider-color); }
+  .pthumb img { width: 100%; height: 100%; object-fit: cover; }
+  .pthumb .x { position: absolute; top: 4px; right: 4px; padding: 0; width: 24px; height: 24px; border-radius: 50%;
+               background: rgba(0,0,0,.6); color: white; border: none; font-size: 12px; line-height: 24px; }
   .inline #url { flex: 1; min-width: 200px; } #photo-servings { width: 110px; }
   #search { width: 200px; }
   .recipes { display: flex; flex-direction: column; }

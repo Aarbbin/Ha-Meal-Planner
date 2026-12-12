@@ -48,9 +48,10 @@ Open **Meals** in the sidebar.
 - **Type it in**: name, times, servings, tags, ingredients (one per line, like `200 g rice`), steps (one per line).
 - **Import link**: in the HelloFresh app, open a recipe and tap **Share** to get its link; paste it.
   It reads the page's schema.org recipe data (name, photo, times, ingredients, steps). Importing the same link again refreshes that recipe.
-- **Photo of a recipe card**: pick the front and back photos. They're uploaded to *Media → My media* and read by your AI.
+- **Photos of a recipe card**: add the front and the back. They're uploaded to *Media → My media* and read by your AI.
   This needs an AI Task entity that can see images (OpenAI, Google Gemini, Anthropic, or Ollama with a vision model).
-  The dish photo is cut out of the front of the card and used as the recipe's picture
+  Add each side (Take photo works one at a time on a phone), then press **Read recipe**.
+  The dish photo is cut out of whichever side shows it and used as the recipe's picture
   (photos live in `config/meal_planner_images`). Check the result: the AI can misread a card.
 - **Change photo** on any recipe uploads your own picture. **☆** marks a recipe as a favourite;
   favourites come first in the Meals page and on the card's tick list.
