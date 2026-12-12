@@ -49,6 +49,8 @@ Open **Meals** in the sidebar.
 - **Type it in**: name, times, servings, tags, ingredients (one per line, like `200 g rice`), steps (one per line).
 - **Import link**: in the HelloFresh app, open a recipe and tap **Share** to get its link; paste it.
   It reads the page's schema.org recipe data (name, photo, times, ingredients, steps). Importing the same link again refreshes that recipe.
+  **Gousto** links (`gousto.co.uk/cookbook/recipes/...`) work too: they're read from Gousto's recipe API, with the
+  2-person amounts (amounts for 4 people are shown in [brackets] in the steps).
 - **Photos of a recipe card**: add the front and the back. They're uploaded to *Media → My media* and read by your AI.
   This needs an AI Task entity that can see images (OpenAI, Google Gemini, Anthropic, or Ollama with a vision model).
   Tap **Add photos** for each side (camera or gallery), then press **Read recipe**.

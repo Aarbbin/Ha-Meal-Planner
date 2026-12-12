@@ -1,0 +1,12 @@
+{"status": "ok", "data": {"entry": {
+  "title": "Malaysian-Style Coconut Meat-Free Chicken With Pickled Cucumber",
+  "description": "<p>A fragrant, creamy curry with a tangy pickle.</p>",
+  "prep_times": {"for_2": 35, "for_4": 40},
+  "seo": {"open_graph_image": "https://s3-eu-west-1.amazonaws.com/s3-gousto-production-media/cms/mood-image/1930.jpg"},
+  "categories": [{"title": "Plant-based"}, {"title": "Asian"}],
+  "ingredients": [{"label": "50g solid creamed coconut"}, {"label": "15ml soy sauce"}, {"label": "1/2 cucumber"}, {"label": "3 garlic cloves"}, "junk"],
+  "cooking_instructions": [
+    {"order": 2, "instruction": "<p>Bash the lemongrass</p><p>Chop the shallots</p>", "media": {"images": [{"image": "https://img/s2-400.jpg", "width": 400}, {"image": "https://img/s2-750.jpg", "width": 750}]}},
+    {"order": 1, "instruction": "<p>Add the rice and 300ml [600ml] cold water to a pot</p><p>Bring to the boil!</p>"}
+  ]
+}}}

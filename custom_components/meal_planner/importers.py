@@ -165,7 +165,96 @@ def parse_recipe_html(html: str, url: str) -> dict[str, Any]:
     )
 
 
+GOUSTO_API = "https://production-api.gousto.co.uk/cmsreadbroker/v1/recipe/{slug}"
+_P_SPLIT = re.compile(r"</p>|<br\s*/?>|</li>", re.I)
+
+
+def _html_sentences(html: str) -> str:
+    """'<p>Boil a kettle</p><p>Add the rice</p>' -> 'Boil a kettle. Add the rice.'"""
+    parts = [_text(p) for p in _P_SPLIT.split(html or "")]
+    parts = [p if p[-1:] in ".!?:" else p + "." for p in parts if p]
+    return " ".join(parts)
+
+
+def _gousto_image(media: Any) -> str | None:
+    """Gousto gives several sizes: [{'image': url, 'width': 400}, ...]; take a mid-size one."""
+    images = (media or {}).get("images") if isinstance(media, dict) else None
+    if not images:
+        return None
+    images = sorted((i for i in images if isinstance(i, dict) and (i.get("image") or i.get("url"))), key=lambda i: i.get("width") or 0)
+    if not images:
+        return None
+    pick = next((i for i in images if (i.get("width") or 0) >= 700), images[-1])
+    return pick.get("image") or pick.get("url")
+
+
+def recipe_from_gousto(entry: dict[str, Any], url: str) -> dict[str, Any]:
+    """Map Gousto's recipe API ('data' -> 'entry') to our recipe shape."""
+    prep_times = entry.get("prep_times") or {}
+    servings = total = None
+    if isinstance(prep_times, dict) and prep_times:
+        # {"for_2": 25, "for_4": 30}: use the 2-person box, which the ingredient amounts are for.
+        def people(key: str) -> int:
+            found = re.search(r"\d+", key)
+            return int(found.group()) if found else 0
+
+        key = min(prep_times, key=people)
+        servings, total = people(key) or None, _minutes(prep_times[key]) if isinstance(prep_times[key], str) else prep_times[key]
+    image = (entry.get("seo") or {}).get("open_graph_image") or _gousto_image(entry.get("media"))
+    tags = []
+    for cat in entry.get("categories") or []:
+        title = cat.get("title") if isinstance(cat, dict) else cat
+        if title and len(tags) < 6:
+            tags.append(_text(title))
+    steps = []
+    for step in sorted(
+        (s for s in entry.get("cooking_instructions") or [] if isinstance(s, dict)),
+        key=lambda s: s.get("order") or 0,
+    ):
+        text = _html_sentences(step.get("instruction") or "")
+        if text:
+            steps.append({"text": text, "image": _gousto_image(step.get("media"))})
+    return {
+        "name": _text(entry.get("title")),
+        "description": _text(entry.get("description")),
+        "image": image,
+        "prep_time": None,
+        "total_time": total,
+        "servings": servings,
+        "tags": tags,
+        "source": "gousto",
+        "source_url": url,
+        "ingredients": [
+            _text(i.get("label")) for i in entry.get("ingredients") or [] if isinstance(i, dict) and i.get("label")
+        ],
+        "steps": steps,
+    }
+
+
+async def _async_import_gousto(hass: HomeAssistant, url: str) -> dict[str, Any] | None:
+    """Gousto's recipe pages are built in the browser, so read their recipe API instead."""
+    slug = urlparse(url).path.rstrip("/").split("/")[-1]
+    if not slug:
+        return None
+    session = async_get_clientsession(hass)
+    try:
+        async with session.get(GOUSTO_API.format(slug=slug), timeout=30) as resp:
+            resp.raise_for_status()
+            data = await resp.json(content_type=None)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Gousto API failed for %s: %s", slug, err)
+        return None
+    entry = ((data or {}).get("data") or {}).get("entry")
+    if not isinstance(entry, dict) or not entry.get("title"):
+        return None
+    return recipe_from_gousto(entry, url)
+
+
 async def async_import_url(hass: HomeAssistant, url: str) -> dict[str, Any]:
+    if (urlparse(url).hostname or "").endswith("gousto.co.uk"):
+        recipe = await _async_import_gousto(hass, url)
+        if recipe:
+            return recipe
     session = async_get_clientsession(hass)
     try:
         async with session.get(
