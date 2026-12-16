@@ -188,6 +188,53 @@ def _gousto_image(media: Any) -> str | None:
     return pick.get("image") or pick.get("url")
 
 
+_GOUSTO_COUNT = re.compile(r"\s+x\s*(\d+)\b", re.I)
+_GOUSTO_AMOUNT = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([a-z]+)?\s*$", re.I)
+
+
+def _gousto_ingredient(label: str) -> dict[str, Any] | str | None:
+    """'White basmati rice (130g)', 'Garlic clove x2', 'Ground cumin x0 (1tsp)' -> ingredient.
+
+    Gousto lists a second copy of some ingredients marked 'x0' (an amount for another box
+    size that isn't in the 2-person box), so those are skipped.
+    """
+    count = _GOUSTO_COUNT.search(label)
+    if count and int(count.group(1)) == 0:
+        return None
+    amount = re.search(r"\(([^)]*)\)\s*$", label)
+    name = _GOUSTO_COUNT.sub(" ", label[: amount.start()] if amount else label)
+    name = " ".join(name.split()).strip(" ,")
+    if not count and not amount:
+        return label  # older free-text style, e.g. "50g solid creamed coconut"
+    quantity = unit = note = None
+    parsed = _GOUSTO_AMOUNT.match(amount.group(1)) if amount else None
+    if count:
+        quantity = int(count.group(1))
+        note = amount.group(1).strip() if amount else None
+    elif parsed:
+        quantity, unit = float(parsed.group(1)), (parsed.group(2) or "").lower() or None
+        quantity = int(quantity) if quantity.is_integer() else quantity
+    elif amount:
+        note = amount.group(1).strip() or None
+    return {"name": name, "quantity": quantity, "unit": unit, "note": note}
+
+
+def _gousto_ingredients(items: Any) -> list[Any]:
+    result: list[Any] = []
+    seen: set[str] = set()
+    for item in items or []:
+        label = _text(item.get("label")) if isinstance(item, dict) else ""
+        ingredient = _gousto_ingredient(label) if label else None
+        if not ingredient:
+            continue
+        key = (ingredient["name"] if isinstance(ingredient, dict) else ingredient).lower()
+        if key in seen:
+            continue  # same ingredient listed again for another box size
+        seen.add(key)
+        result.append(ingredient)
+    return result
+
+
 def recipe_from_gousto(entry: dict[str, Any], url: str) -> dict[str, Any]:
     """Map Gousto's recipe API ('data' -> 'entry') to our recipe shape."""
     prep_times = entry.get("prep_times") or {}
@@ -224,9 +271,7 @@ def recipe_from_gousto(entry: dict[str, Any], url: str) -> dict[str, Any]:
         "tags": tags,
         "source": "gousto",
         "source_url": url,
-        "ingredients": [
-            _text(i.get("label")) for i in entry.get("ingredients") or [] if isinstance(i, dict) and i.get("label")
-        ],
+        "ingredients": _gousto_ingredients(entry.get("ingredients")),
         "steps": steps,
     }
 

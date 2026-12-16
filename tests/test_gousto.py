@@ -25,3 +25,15 @@ checks = {
 for name, ok in checks.items():
     print(("PASS " if ok else "FAIL ") + name)
 assert all(checks.values()), r
+
+# Newer Gousto labels: "Name (130g)", "Name x2", and an extra "x0" copy for another box size.
+labels = ["Tomato x2", "White basmati rice (130g)", "White basmati rice x0 (65g)", "Ground cumin x0 (1tsp)",
+          "Ground cumin (2tsp)", "Vegetable stock mix x0 (5.5g)", "Intense vegetable stock mix (5.5g)",
+          "Garam masala (1tbsp)", "Cardamom pod x6", "Red onion", "Red onion"]
+r2 = normalize_recipe(recipe_from_gousto({"title": "Curry", "ingredients": [{"label": l} for l in labels]}, "u"))
+got = [(i["quantity"], i["unit"], i["name"]) for i in r2["ingredients"]]
+want = [(2, None, "Tomato"), (130, "g", "White basmati rice"), (2, "tsp", "Ground cumin"),
+        (5.5, "g", "Intense vegetable stock mix"), (1, "tbsp", "Garam masala"), (6, None, "Cardamom pod"),
+        (None, None, "Red onion")]
+print(("PASS " if got == want else "FAIL ") + "no duplicate or x0 ingredients, amounts parsed")
+assert got == want, got
