@@ -1,5 +1,5 @@
 /*
- * Meal Plan Card for Home Assistant  (v0.4.2)
+ * Meal Plan Card for Home Assistant  (v0.4.3)
  *
  * Shows this week's chosen meals as a list. Tap a meal for its ingredients and method.
  * After the weekly reset (Sunday 17:00 by default, run by the meal_planner integration)
@@ -22,7 +22,7 @@
  *   websocket meal_planner/recipe { recipe_id }      (view a recipe from the tick list)
  */
 
-const CARD_VERSION = "0.4.2";
+const CARD_VERSION = "0.4.3";
 
 const SOURCE_LABELS = { hellofresh: "HelloFresh", gousto: "Gousto", web: "Web link", manual: "Added by hand" };
 
@@ -118,6 +118,14 @@ class MealPlanCard extends HTMLElement {
           ] } },
         },
         { name: "accent_color", selector: { text: {} } },
+        {
+          name: "layout",
+          selector: { select: { mode: "dropdown", options: [
+            { value: "large", label: "Large tiles" },
+            { value: "list", label: "Slim list" },
+            { value: "tiles", label: "Two-column tiles" },
+          ] } },
+        },
         { name: "visible_meals", selector: { number: { min: 0, max: 30, mode: "box" } } },
         {
           type: "grid",
@@ -137,6 +145,7 @@ class MealPlanCard extends HTMLElement {
           compact: "Compact layout",
           tile_style: "Tile style",
           accent_color: "Accent colour (CSS, e.g. #ff7a1a)",
+          layout: "Layout",
           visible_meals: "Meals shown before scrolling (0 = show all)",
         }[s.name]),
     };
@@ -152,6 +161,7 @@ class MealPlanCard extends HTMLElement {
       compact: false,
       tile_style: "dark",
       visible_meals: 5,
+      layout: "list",
       ...config,
     };
     this.setAttribute("tile-style", this._config.tile_style === "theme" ? "theme" : "dark");
@@ -381,7 +391,7 @@ class MealPlanCard extends HTMLElement {
   _renderWeek(plan) {
     const canCook = this._hasService("set_cooked");
     const list = plan.meals.length
-      ? `<div class="grid ${this._config.compact ? "compact" : ""}">${plan.meals
+      ? `<div class="grid ${this._gridClass()}">${plan.meals
           .map((m) => this._tile(m, { mode: "week", canCook }))
           .join("")}</div>`
       : `<div class="msg">No meals chosen for this week.</div>`;
@@ -442,7 +452,7 @@ class MealPlanCard extends HTMLElement {
       return words.every((w) => hay.includes(w));
     });
     return `
-      <div class="grid ${this._config.compact ? "compact" : ""}">
+      <div class="grid picking ${this._gridClass()}">
         ${shown
           .map((r) => this._tile(r, { mode: "pick", picked: this._picked.has(String(r.id)), lastWeek: last.has(String(r.id)) }))
           .join("")}
@@ -452,6 +462,11 @@ class MealPlanCard extends HTMLElement {
           ? ""
           : `<div class="msg">${this._favOnly && !favCount ? "No favourites yet. Tap the star on a recipe to add it." : "No recipes match."}</div>`
       }`;
+  }
+
+  _gridClass() {
+    if (this._config.compact) return "compact";
+    return ["list", "tiles"].includes(this._config.layout) ? this._config.layout : "";
   }
 
   // Show about `visible_meals` tiles, then scroll inside the card for the rest.
@@ -466,7 +481,8 @@ class MealPlanCard extends HTMLElement {
       const height = nth.offsetTop + nth.offsetHeight - grid.offsetTop;
       if (height <= 0) return; // not laid out yet
       grid.classList.add("scroll");
-      grid.style.maxHeight = `${height + 4}px`;
+      // Never taller than most of the screen, so Done stays in reach on a phone.
+      grid.style.maxHeight = `min(${height + 4}px, 68vh)`;
     });
   }
 
@@ -749,11 +765,48 @@ const STYLES = `
           display: flex; align-items: center; justify-content: center; border: none; background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(4px); }
   .star ha-icon { --mdc-icon-size: 18px; }
   .star.on { color: #ffc83d; }
+
+  /* Slim list: one short row per meal with a small round photo on the left. */
+  .grid.list { grid-template-columns: 1fr; gap: 8px; }
+  .grid.list .tile { border-radius: 16px; }
+  .grid.list .tile-main { min-height: 72px; align-items: center; }
+  .grid.list .plate { order: -1; width: auto; padding-left: 8px; }
+  .grid.list .plate img, .grid.list .plate ha-icon { width: 56px; height: 56px; margin: 0; box-shadow: none; --mdc-icon-size: 26px; }
+  .grid.list .tile-text { padding: 8px 46px 8px 12px; gap: 3px; justify-content: center; }
+  .grid.list.picking .tile-text { padding-right: 122px; }
+  .grid.list .name { font-size: .98rem; -webkit-line-clamp: 2; }
+  .grid.list .pill { font-size: .66rem; padding: 1px 7px; }
+  .grid.list .stats { margin-top: 0; gap: 12px; }
+  .grid.list .stat { align-items: center; gap: 4px; }
+  .grid.list .stat ha-icon { --mdc-icon-size: 15px; margin: 0; }
+  .grid.list .stat b, .grid.list .stat small { display: inline; font-size: .8rem; font-weight: 500; }
+  .grid.list .stat small, .grid.tiles .stat small { margin-left: 3px; }
+  .grid.list .check, .grid.list .star, .grid.list .view { top: 50%; bottom: auto; transform: translateY(-50%); }
+  .grid.list .star { right: 84px; }
+  .grid.list .view { right: 46px; }
+
+  /* Two-column tiles: photo on top, name underneath. */
+  .grid.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid.tiles .tile { border-radius: 18px; container-type: inline-size; }
+  .grid.tiles .tile-main { flex-direction: column; min-height: 0; height: 100%; }
+  .grid.tiles .plate { order: -1; width: 100%; display: block; }
+  .grid.tiles .plate img, .grid.tiles .plate ha-icon { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 0; margin: 0; box-shadow: none; }
+  .grid.tiles .tile-text { position: static; flex: 1; padding: 9px 12px 12px; gap: 6px; }
+  .grid.tiles .name { font-size: .92rem; -webkit-line-clamp: 2; }
+  .grid.tiles .pill { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: .66rem; padding: 2px 7px; background: rgba(0,0,0,.65); }
+  .grid.tiles .stat { align-items: center; gap: 4px; }
+  .grid.tiles .stat ha-icon { --mdc-icon-size: 15px; margin: 0; }
+  .grid.tiles .stat b, .grid.tiles .stat small { display: inline; font-size: .8rem; font-weight: 500; }
+  .grid.tiles .check { top: 8px; right: 8px; }
+  /* Star and recipe buttons sit on the bottom edge of the photo (4:3, so 75% of the tile width). */
+  .grid.tiles .star, .grid.tiles .view { top: calc(75cqw - 40px); bottom: auto; }
+  .grid.tiles .star { right: 46px; }
+  .grid.tiles .view { right: 8px; }
   .grid.compact .star { bottom: auto; top: 10px; right: 46px; width: 28px; height: 28px; }
   .search { width: 100%; box-sizing: border-box; padding: 10px 12px; margin-bottom: 8px; border-radius: 8px; font: inherit;
             border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
   .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-  .actions.sticky { position: sticky; bottom: 0; background: var(--card-background-color, #fff); padding-top: 8px; }
+  .actions.sticky { z-index: 3; position: sticky; bottom: 0; background: var(--card-background-color, #fff); padding-top: 8px; }
   .count { margin-right: auto; color: var(--secondary-text-color); font-size: .9rem; }
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 20px; cursor: pointer; font-weight: 500;
          border: 1px solid var(--divider-color, #ccc); background: none; color: var(--meal-accent); }
