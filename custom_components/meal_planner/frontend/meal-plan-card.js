@@ -1,5 +1,5 @@
 /*
- * Meal Plan Card for Home Assistant  (v0.4.1)
+ * Meal Plan Card for Home Assistant  (v0.4.2)
  *
  * Shows this week's chosen meals as a list. Tap a meal for its ingredients and method.
  * After the weekly reset (Sunday 17:00 by default, run by the meal_planner integration)
@@ -22,7 +22,7 @@
  *   websocket meal_planner/recipe { recipe_id }      (view a recipe from the tick list)
  */
 
-const CARD_VERSION = "0.4.1";
+const CARD_VERSION = "0.4.2";
 
 const SOURCE_LABELS = { hellofresh: "HelloFresh", gousto: "Gousto", web: "Web link", manual: "Added by hand" };
 
@@ -118,6 +118,7 @@ class MealPlanCard extends HTMLElement {
           ] } },
         },
         { name: "accent_color", selector: { text: {} } },
+        { name: "visible_meals", selector: { number: { min: 0, max: 30, mode: "box" } } },
         {
           type: "grid",
           name: "",
@@ -136,6 +137,7 @@ class MealPlanCard extends HTMLElement {
           compact: "Compact layout",
           tile_style: "Tile style",
           accent_color: "Accent colour (CSS, e.g. #ff7a1a)",
+          visible_meals: "Meals shown before scrolling (0 = show all)",
         }[s.name]),
     };
   }
@@ -149,6 +151,7 @@ class MealPlanCard extends HTMLElement {
       show_images: true,
       compact: false,
       tile_style: "dark",
+      visible_meals: 5,
       ...config,
     };
     this.setAttribute("tile-style", this._config.tile_style === "theme" ? "theme" : "dark");
@@ -320,6 +323,12 @@ class MealPlanCard extends HTMLElement {
       ${this._open ? this._renderDialog(this._open) : ""}
     `;
     this._bind();
+    this._limitHeight();
+    requestAnimationFrame(() => this._limitHeight());
+    if (!this._resizeObs && window.ResizeObserver) {
+      this._resizeObs = new ResizeObserver(() => this._limitHeight());
+      this._resizeObs.observe(this);
+    }
   }
 
   _plate(m) {
@@ -393,14 +402,7 @@ class MealPlanCard extends HTMLElement {
       return `<div class="msg">No saved recipes yet. Add some in the Meals panel first.</div>
         ${this._editing ? `<div class="actions"><button class="btn flat" data-act="cancel">Cancel</button></div>` : ""}`;
     }
-    const words = this._filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const favCount = lib.filter((r) => r.favourite).length;
-    const shown = lib.filter((r) => {
-      if (this._favOnly && !r.favourite) return false;
-      if (!words.length) return true;
-      const hay = `${r.name} ${(r.tags || []).join(" ")} ${r.description || ""} ${r.meal_type || ""}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
     const n = this._picked.size;
     const canFav = this._hasService("set_favourite");
     return `
@@ -418,6 +420,28 @@ class MealPlanCard extends HTMLElement {
             : ""
         }
       </div>
+      <div class="pick-results">${this._renderPickResults(lib)}</div>
+      <div class="actions sticky">
+        <span class="count">${n} ${n === 1 ? "meal" : "meals"} ticked</span>
+        ${this._editing ? `<button class="btn flat" data-act="cancel">Cancel</button>` : ""}
+        <button class="btn primary" data-act="done" ${this._saving ? "disabled" : ""}>
+          <ha-icon icon="mdi:check"></ha-icon>${this._saving ? "Saving…" : "Done"}
+        </button>
+      </div>`;
+  }
+  // The tiles under the search box. Typing re-renders only this part, so the search box
+  // keeps focus and phone keyboards stay open.
+  _renderPickResults(lib = this._library()) {
+    const last = this._lastWeek();
+    const favCount = lib.filter((r) => r.favourite).length;
+    const words = this._filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = lib.filter((r) => {
+      if (this._favOnly && !r.favourite) return false;
+      if (!words.length) return true;
+      const hay = `${r.name} ${(r.tags || []).join(" ")} ${r.description || ""} ${r.meal_type || ""}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    return `
       <div class="grid ${this._config.compact ? "compact" : ""}">
         ${shown
           .map((r) => this._tile(r, { mode: "pick", picked: this._picked.has(String(r.id)), lastWeek: last.has(String(r.id)) }))
@@ -427,15 +451,25 @@ class MealPlanCard extends HTMLElement {
         shown.length
           ? ""
           : `<div class="msg">${this._favOnly && !favCount ? "No favourites yet. Tap the star on a recipe to add it." : "No recipes match."}</div>`
-      }
-      <div class="actions sticky">
-        <span class="count">${n} ${n === 1 ? "meal" : "meals"} ticked</span>
-        ${this._editing ? `<button class="btn flat" data-act="cancel">Cancel</button>` : ""}
-        <button class="btn primary" data-act="done" ${this._saving ? "disabled" : ""}>
-          <ha-icon icon="mdi:check"></ha-icon>${this._saving ? "Saving…" : "Done"}
-        </button>
-      </div>`;
+      }`;
   }
+
+  // Show about `visible_meals` tiles, then scroll inside the card for the rest.
+  _limitHeight() {
+    const limit = Number(this._config?.visible_meals);
+    this.shadowRoot.querySelectorAll(".grid").forEach((grid) => {
+      grid.style.maxHeight = "";
+      grid.classList.remove("scroll");
+      const tiles = grid.children;
+      if (!(limit > 0) || tiles.length <= limit) return;
+      const nth = tiles[limit - 1];
+      const height = nth.offsetTop + nth.offsetHeight - grid.offsetTop;
+      if (height <= 0) return; // not laid out yet
+      grid.classList.add("scroll");
+      grid.style.maxHeight = `${height + 4}px`;
+    });
+  }
+
   _renderDialog(r) {
     const baseServ = Number(r.servings) || 0;
     const serv = this._servings || baseServ;
@@ -518,7 +552,36 @@ class MealPlanCard extends HTMLElement {
 
   _bind() {
     const root = this.shadowRoot;
-    const on = (sel, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener("click", (ev) => fn(el, ev)));
+    this._bindClicks(root);
+
+    const search = root.querySelector(".search");
+    if (search) {
+      // Update only the results, never the input itself: replacing a focused input closes
+      // the on-screen keyboard on phones after every letter.
+      search.addEventListener("input", () => {
+        this._filter = search.value;
+        const box = root.querySelector(".pick-results");
+        if (!box) return;
+        box.innerHTML = this._renderPickResults();
+        this._bindClicks(box);
+        this._limitHeight();
+      });
+    }
+
+    if (!this._escBound) {
+      this._escBound = (e) => {
+        if (e.key === "Escape" && this._open) {
+          this._open = null;
+          this._render();
+        }
+      };
+      window.addEventListener("keydown", this._escBound);
+    }
+  }
+
+  _bindClicks(scope) {
+    const root = this.shadowRoot;
+    const on = (sel, fn) => scope.querySelectorAll(sel).forEach((el) => el.addEventListener("click", (ev) => fn(el, ev)));
 
     on("[data-recipe]", (el) => {
       const r = this._plan().meals.find((m) => String(m.id) === el.dataset.recipe);
@@ -596,33 +659,13 @@ class MealPlanCard extends HTMLElement {
         if (dlg && scroll) dlg.scrollTop = scroll;
       }
     });
-
-    const search = root.querySelector(".search");
-    if (search) {
-      search.addEventListener("input", () => {
-        this._filter = search.value;
-        const pos = search.selectionStart;
-        this._render();
-        const s2 = this.shadowRoot.querySelector(".search");
-        s2.focus();
-        s2.setSelectionRange(pos, pos);
-      });
-    }
-
-    if (!this._escBound) {
-      this._escBound = (e) => {
-        if (e.key === "Escape" && this._open) {
-          this._open = null;
-          this._render();
-        }
-      };
-      window.addEventListener("keydown", this._escBound);
-    }
   }
 
   disconnectedCallback() {
     if (this._escBound) window.removeEventListener("keydown", this._escBound);
     this._escBound = null;
+    this._resizeObs?.disconnect();
+    this._resizeObs = null;
   }
 }
 
@@ -650,6 +693,7 @@ const STYLES = `
 
   /* Recipe tiles: dark rounded cards with a round plate photo on the right. */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+  .grid.scroll { overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px 2px 0; scrollbar-width: thin; }
   .tile { position: relative; border-radius: 22px; overflow: hidden; background: var(--meal-tile-bg);
           border: 1px solid var(--meal-tile-border); box-shadow: 0 4px 14px rgba(0,0,0,.18); transition: transform .12s, border-color .12s; }
   .tile:hover { transform: translateY(-1px); }
